@@ -29,7 +29,7 @@ import { pathFor, t } from '../../lib/i18n';
       </li>
       <li>Your tier, your credit balance, your subscription and the Stripe customer identifier</li>
       <li>Your purchases (date, amount) and, if you withdraw, the name given in your statement</li>
-      <li>The cost and date of each call to the model, without its content</li>
+      <li>The cost, date, model and number of tokens of each call to the model, without its content</li>
       <li>Your sign-in sessions and the date of your last activity</li>
     </ul>
     <h2>What passes through without being kept</h2>
@@ -44,6 +44,23 @@ import { pathFor, t } from '../../lib/i18n';
       again every time. These excerpts follow the same route, without being stored by DS-Studio; DS-Studio asks
       OpenRouter to route them only to providers that commit to not retaining data (ZDR); without such a provider, the
       sending fails.
+    </p>
+    <h2>Figma plugin</h2>
+    <p>
+      The plugin only talks to the DS-Studio app open on the same computer. The file’s components (name, description,
+      page, variant properties, name and type of the other properties, names of bound variables) are read only when you
+      click “Send components” and do not leave the computer.
+    </p>
+    <p>
+      Only questions to the assistant leave the computer. Each one is sent with the last 8 messages, the design system of
+      the project open in DS-Studio (the project’s name, doctrine and ideas, tokens and modes, component specs, rule
+      issues) and, if the “Send the selection” box is ticked (it is unticked each time the plugin opens), a summary of
+      the selection: name and type of the layers, sizes, spacing, radius, colors, text, font and style, main component
+      of instances, bound variables and file name. All of it goes through the DS-Studio server to OpenRouter, then to
+      the model provider, without being stored by DS-Studio; OpenRouter and that provider process it under their own
+      rules, with no zero-data-retention (ZDR) requirement for this flow. The conversation stays in the plugin window
+      and disappears when it is closed. Figma keeps for the plugin, on the computer, the app’s local address, the
+      pairing code and the chosen project.
     </p>
     <h2>Sign-in with Google or GitHub</h2>
     <p>

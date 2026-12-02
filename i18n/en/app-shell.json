@@ -1,12 +1,10 @@
 {
   "api.unreachable": "Local server unreachable. Restart DS-Studio. Your last saved revision is still on disk.",
   "api.noResponse": "The server isn’t responding.",
-
   "chrome.accountLabel": "Account, {email}",
   "chrome.accountLabelPro": "Account, {email}, Pro",
   "chrome.accountSignin": "Account, sign in",
   "chrome.more": "More actions",
-
   "mascot.findings.one": "You’ve got {n} issue. Check “Fixes”.",
   "mascot.findings.other": "You’ve got {n} issues. Check “Fixes”.",
   "mascot.allClear": "No issues left. Nice.",
@@ -14,13 +12,13 @@
   "mascot.askFindings.one": "{n} issue · Ask Lenny",
   "mascot.askFindings.other": "{n} issues · Ask Lenny",
   "mascot.ask": "Ask Lenny",
-
   "shell.section.semantic": "Semantic tokens",
   "shell.section.type": "Typography",
   "shell.section.scales": "Scales",
   "shell.section.components": "Components",
   "shell.section.names": "Naming",
   "shell.step.wall": "Moodboard",
+  "shell.step.corrections": "Fixes",
   "shell.home": "DS-Studio, home",
   "shell.project": "Project",
   "shell.newProjectOption": "+ New project",
@@ -65,7 +63,6 @@
   "shell.form.repoHint": "With a repo, DS-Studio reads its tokens on this computer (nothing in the repo is run or written) and suggests them as a draft in place of the template.",
   "shell.form.privacyHint": "Personal projects only: Lenny and the Moodboard send the project brief and images to OpenRouter. Never for confidential client work.",
   "shell.form.create": "Create project",
-
   "onboarding.step.account": "DS-Studio account",
   "onboarding.close": "Close the introduction",
   "onboarding.closeShort": "Close",
@@ -95,7 +92,6 @@
   "onboarding.figma.pair.after": ".",
   "onboarding.figma.pairFallback": "it’s shown under each project’s Figma button",
   "onboarding.figma.use": "“Send to Figma” writes the latest accepted version; “Send components” sends them back here.",
-
   "assistant.componentChange": "{mark} component spec {name}",
   "assistant.starter.semantic": "Explain the difference between primitives and semantic tokens",
   "assistant.starter.priority": "What should I fix first?",
@@ -114,7 +110,6 @@
   "assistant.message": "Message to Lenny",
   "assistant.placeholder": "Ask…",
   "assistant.send": "Send",
-
   "wall.previewTitle": "Direction preview",
   "wall.stale": "The token set changed since this generation, so this direction no longer applies. Run it again.",
   "wall.direction": "Direction {n}: {name}",
@@ -149,7 +144,6 @@
   "wall.wait": "About 20 to 60 s: the assistant reads the inspiration and builds each direction.",
   "wall.lastKept": " The last saved generation is still shown below.",
   "wall.savedAt": "Generation saved on {date}",
-
   "app.loading": "Loading…",
   "app.close": "Close",
   "app.untaken.one": " {n} repo variable was never imported into the app and was left as is in the code. To import it: {path}.",

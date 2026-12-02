@@ -102,92 +102,122 @@ export function Input({
   );
 }
 
-export function Card({
-  kicker,
-  title,
-  children,
-  action,
-}: {
-  kicker: string;
-  title: string;
-  children: ReactNode;
-  action?: ReactNode;
-}) {
+// Rang d'un bloc dans l'apparition en cascade (styles.css, .ds-rise).
+const rank = (i: number) => ({ '--i': i }) as CSSProperties;
+
+// Registre d'activité : lignes à filets, statut en texte seul (pas de pastille).
+function Ledger() {
   return (
-    <article className="ds-card">
-      <p className="ds-kicker">{kicker}</p>
-      <h3>{title}</h3>
-      <p className="ds-text">{children}</p>
-      {action}
-    </article>
+    <ul className="ds-table">
+      {activity.map(([title, when, tone, status]) => (
+        <li key={title}>
+          <span>{t(title)}</span>
+          <small>{t(when)}</small>
+          <span className={`ds-status ${tone}`}>{t(status)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-// Écran générique de la preview : textes, actions, cartes, saisie.
+// Écran Composants de la preview : chaque composant du DS dans une mise en
+// page de produit (parti pris « registre », 2026-11-26 : sections à filets,
+// titre à gauche, chiffres à même le fond, sans cartes ni pastilles).
 export function PreviewScreen({ set }: { set: TokenSet }) {
   const [sent, setSent] = useState(false);
   return (
     <DSScope set={set} className="ds-screen">
-      <header className="ds-top">
-        <strong>{t('ds.demo.brand')}</strong>
-        <nav aria-label={t('ds.demo.nav')}>
-          <a href="#accueil" aria-current="page">
-            {t('ds.demo.home')}
-          </a>
-          <a href="#suivi">{t('ds.demo.updates')}</a>
-          <a href="#profil">{t('ds.demo.profile')}</a>
-        </nav>
-      </header>
+      <DemoTop current="accueil" />
       <main>
-        <p className="ds-kicker">{t('ds.preview.kicker')}</p>
-        <h1>{t('ds.preview.title')}</h1>
-        <p className="ds-lead">{t('ds.preview.lead')}</p>
-        <div className="ds-row">
-          <Button>{t('ds.preview.primary')}</Button>
-          <Button variant="secondary">{t('ds.preview.secondary')}</Button>
-          <Button variant="ghost">{t('ds.preview.ghost')}</Button>
-          <Button disabled>{t('ds.preview.disabled')}</Button>
-        </div>
-        <div className="ds-grid">
-          <Card
-            kicker={t('ds.preview.card1.kicker')}
-            title={t('ds.preview.card1.title')}
-            action={<Button variant="secondary">{t('ds.preview.card1.action')}</Button>}
-          >
-            {t('ds.preview.card1.text')}
-          </Card>
-          <Card
-            kicker={t('ds.preview.card2.kicker')}
-            title={t('ds.preview.card2.title')}
-            action={<Button variant="ghost">{t('ds.preview.card2.action')}</Button>}
-          >
-            {t('ds.preview.card2.text')}
-          </Card>
-        </div>
-        <form
-          className="ds-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setSent(true);
-          }}
-        >
-          <Input label={t('ds.preview.name')} placeholder={t('ds.demo.firstName')} />
-          <Input
-            label={t('ds.preview.email')}
-            type="email"
-            placeholder={t('ds.demo.emailPlaceholder')}
-            error={t('ds.preview.emailError')}
-          />
-          <Input label={t('ds.preview.disabledField')} placeholder={t('ds.preview.disabledPlaceholder')} disabled />
-          <Button>{sent ? t('ds.demo.saved') : t('ds.preview.save')}</Button>
-        </form>
-        <section className="ds-states" aria-label={t('ds.preview.states')}>
-          <p className="ds-kicker">Button · State</p>
+        <section className="ds-intro ds-rise" style={rank(0)}>
+          <h1>{t('ds.preview.title')}</h1>
+          <p className="ds-lead">{t('ds.preview.lead')}</p>
           <div className="ds-row">
-            <Button>default</Button>
-            <Button state="hover">hover</Button>
-            <Button state="focus">focus</Button>
-            <Button disabled>disabled</Button>
+            <Button>{t('ds.preview.primary')}</Button>
+            <Button variant="secondary">{t('ds.preview.secondary')}</Button>
+            <Button variant="ghost">{t('ds.preview.ghost')}</Button>
+            <Button disabled>{t('ds.preview.disabled')}</Button>
+          </div>
+        </section>
+        <section className="ds-section ds-rise" style={rank(1)} aria-labelledby="ds-progress">
+          <header>
+            <h2 id="ds-progress">{t('ds.preview.progress')}</h2>
+            <p className="ds-label">{t('ds.preview.last7')}</p>
+          </header>
+          <div className="ds-figures">
+            <div className="ds-fig">
+              <p className="ds-label">{t('ds.preview.documented')}</p>
+              <strong>
+                86<small>{t('ds.percent')}</small>
+              </strong>
+              <span className="ds-delta">{t('ds.preview.delta')}</span>
+            </div>
+            <div className="ds-fig">
+              <p className="ds-label">{t('ds.preview.semantic')}</p>
+              <strong>142</strong>
+              <p>{t('ds.preview.usageLayer')}</p>
+            </div>
+            <div className="ds-fig">
+              <p className="ds-label">{t('ds.preview.issues')}</p>
+              <strong>0</strong>
+              <p>{t('ds.preview.rulesChecked')}</p>
+            </div>
+          </div>
+        </section>
+        <section className="ds-section ds-rise" style={rank(2)} aria-labelledby="ds-activity">
+          <header>
+            <h2 id="ds-activity">{t('ds.preview.activity')}</h2>
+            <p className="ds-label">{t('ds.preview.revisions')}</p>
+          </header>
+          <div>
+            <Ledger />
+            <Button variant="ghost">{t('ds.dash.viewAll')}</Button>
+          </div>
+        </section>
+        <section className="ds-section ds-rise" style={rank(3)} aria-labelledby="ds-profile">
+          <header>
+            <h2 id="ds-profile">{t('ds.demo.profile')}</h2>
+            <p className="ds-label">{t('ds.preview.fields')}</p>
+          </header>
+          <form
+            className="ds-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setSent(true);
+            }}
+          >
+            <Input label={t('ds.preview.name')} placeholder={t('ds.demo.firstName')} />
+            <Input
+              label={t('ds.preview.email')}
+              type="email"
+              placeholder={t('ds.demo.emailPlaceholder')}
+              error={t('ds.preview.emailError')}
+            />
+            <Input label={t('ds.preview.disabledField')} placeholder={t('ds.preview.disabledPlaceholder')} disabled />
+            <Button>{t('ds.preview.save')}</Button>
+            <p className="ds-text" role="status">
+              {sent ? t('ds.preview.profileSaved') : ''}
+            </p>
+          </form>
+        </section>
+        <section className="ds-section ds-rise" style={rank(4)} aria-labelledby="ds-button-states">
+          <header>
+            <h2 id="ds-button-states">{t('ds.preview.statesTitle')}</h2>
+            <p className="ds-label">{t('ds.preview.statesLabel')}</p>
+          </header>
+          <div>
+            <div className="ds-row">
+              <Button>default</Button>
+              <Button state="hover">hover</Button>
+              <Button state="focus">focus</Button>
+              <Button disabled>disabled</Button>
+            </div>
+            <p className="ds-text">{t('ds.preview.statesText')}</p>
+            <div className="ds-row">
+              <span className="ds-status ok">{t('ds.activity.approved')}</span>
+              <span className="ds-status alert">{t('ds.activity.review')}</span>
+              <span className="ds-status">{t('ds.activity.progress')}</span>
+            </div>
           </div>
         </section>
       </main>
@@ -279,7 +309,7 @@ type DemoPage = (typeof demoPages)[number][0];
 function DemoTop({ current }: { current: DemoPage }) {
   return (
     <header className="ds-top">
-      <strong>{t('ds.demo.brand')}</strong>
+      <strong className="ds-brand">{t('ds.demo.brand')}</strong>
       <nav aria-label={t('ds.demo.nav')}>
         {demoPages.map(([id, label]) => (
           <a key={id} href={`#${id}`} aria-current={id === current ? 'page' : undefined}>
@@ -304,44 +334,43 @@ function DashboardScreen({ set }: { set: TokenSet }) {
     <DSScope set={set} className="ds-screen">
       <DemoTop current="accueil" />
       <main>
-        <div className="ds-head">
+        <div className="ds-head ds-rise" style={rank(0)}>
           <div className="ds-intro">
-            <p className="ds-kicker">{t('ds.dash.kicker')}</p>
             <h1>{t('ds.dash.title')}</h1>
+            <p className="ds-lead">{t('ds.dash.lead')}</p>
           </div>
           <Button>{t('ds.dash.newTask')}</Button>
         </div>
-        <div className="ds-stats">
-          {[
-            [t('ds.dash.projects'), '12', t('ds.dash.projectsNote')],
-            [t('ds.dash.late'), '3', t('ds.dash.lateNote')],
-            [t('ds.dash.satisfaction'), t('ds.dash.satisfactionValue'), t('ds.dash.satisfactionNote')],
-          ].map(([label, value, note]) => (
-            <article key={label} className="ds-card ds-stat">
-              <p className="ds-kicker">{label}</p>
-              <strong>{value}</strong>
-              <p className="ds-text">{note}</p>
-            </article>
-          ))}
+        <div className="ds-figures ds-rise" style={rank(1)}>
+          <div className="ds-fig">
+            <p className="ds-label">{t('ds.dash.projects')}</p>
+            <strong>12</strong>
+            <span className="ds-delta">{t('ds.dash.projectsNote')}</span>
+          </div>
+          <div className="ds-fig">
+            <p className="ds-label">{t('ds.dash.late')}</p>
+            <strong>3</strong>
+            <p>{t('ds.dash.lateNote')}</p>
+          </div>
+          <div className="ds-fig">
+            <p className="ds-label">{t('ds.dash.satisfaction')}</p>
+            <strong>
+              94<small>{t('ds.percent')}</small>
+            </strong>
+            <p>{t('ds.dash.satisfactionNote')}</p>
+          </div>
         </div>
-        <section className="ds-card ds-list" aria-label={t('ds.dash.recent')}>
-          <div className="ds-head">
-            <h3>{t('ds.dash.recent')}</h3>
+        <section className="ds-section ds-rise" style={rank(2)} aria-labelledby="ds-recent">
+          <header>
+            <h2 id="ds-recent">{t('ds.dash.recent')}</h2>
+            <p className="ds-label">{t('ds.dash.week')}</p>
+          </header>
+          <div>
+            <Ledger />
             <Button variant="ghost">{t('ds.dash.viewAll')}</Button>
           </div>
-          <ul>
-            {activity.map(([title, when, tone, status]) => (
-              <li key={title}>
-                <span>
-                  <strong>{t(title)}</strong>
-                  <small>{t(when)}</small>
-                </span>
-                <span className={`ds-badge ${tone}`}>{t(status)}</span>
-              </li>
-            ))}
-          </ul>
         </section>
-        <div className="ds-banner">
+        <div className="ds-alert ds-rise" style={rank(3)}>
           <p>
             <strong>{t('ds.dash.alertTitle')}</strong> {t('ds.dash.alertText')}
           </p>
@@ -358,19 +387,23 @@ function FormScreen({ set }: { set: TokenSet }) {
   return (
     <DSScope set={set} className="ds-screen">
       <DemoTop current="profil" />
-      <main>
-        <div className="ds-intro">
-          <p className="ds-kicker">{t('ds.form.kicker')}</p>
+      <main className="ds-narrow">
+        <div className="ds-intro ds-rise" style={rank(0)}>
           <h1>{t('ds.form.title')}</h1>
           <p className="ds-lead">{t('ds.form.lead')}</p>
         </div>
-        <div className="ds-progress" aria-hidden="true">
-          <span className="done" />
-          <span className="done" />
-          <span />
+        <div className="ds-steps ds-rise" style={rank(1)}>
+          <div className="ds-progress" aria-hidden="true">
+            <span className="done" />
+            <span className="done" />
+            <span />
+          </div>
+          <p className="ds-label">{t('ds.form.step')}</p>
         </div>
         <form
-          className="ds-form ds-form--wide"
+          className="ds-form ds-rise"
+          style={rank(2)}
+          aria-label={t('ds.form.signup')}
           onSubmit={(e) => {
             e.preventDefault();
             setSent(true);
@@ -400,8 +433,11 @@ function FormScreen({ set }: { set: TokenSet }) {
           </label>
           <div className="ds-row">
             <Button variant="secondary">{t('ds.form.back')}</Button>
-            <Button>{sent ? t('ds.demo.saved') : t('ds.form.continue')}</Button>
+            <Button>{t('ds.form.continue')}</Button>
           </div>
+          <p className="ds-text" role="status">
+            {sent ? t('ds.form.saved') : ''}
+          </p>
         </form>
       </main>
     </DSScope>
@@ -413,21 +449,31 @@ function ArticleScreen({ set }: { set: TokenSet }) {
     <DSScope set={set} className="ds-screen">
       <DemoTop current="suivi" />
       <main className="ds-article">
-        <p className="ds-kicker">{t('ds.article.kicker')}</p>
-        <h1>{t('ds.article.title')}</h1>
-        <p className="ds-lead">{t('ds.article.lead')}</p>
-        <div className="ds-cover" aria-hidden="true" />
-        <p>{t('ds.article.p1')}</p>
-        <h3>{t('ds.article.h3')}</h3>
-        <p>{t('ds.article.p2')}</p>
-        <blockquote>{t('ds.article.quote')}</blockquote>
-        <p>{t('ds.article.p3')}</p>
-        <aside className="ds-cta">
+        <header className="ds-intro ds-rise" style={rank(0)}>
+          <h1>{t('ds.article.title')}</h1>
+          <p className="ds-lead">{t('ds.article.lead')}</p>
+          <p className="ds-label">{t('ds.article.kicker')}</p>
+        </header>
+        {/* Couverture : la palette du projet, en aplats. */}
+        <div className="ds-cover ds-rise" style={rank(1)} aria-hidden="true">
+          <span />
+          <span />
+          <span />
+          <span />
+        </div>
+        <div className="ds-prose ds-rise" style={rank(2)}>
+          <p>{t('ds.article.p1')}</p>
+          <h2>{t('ds.article.h3')}</h2>
+          <p>{t('ds.article.p2')}</p>
+          <blockquote>{t('ds.article.quote')}</blockquote>
+          <p>{t('ds.article.p3')}</p>
+        </div>
+        <aside className="ds-next ds-rise" style={rank(3)}>
           <div>
             <strong>{t('ds.article.ctaTitle')}</strong>
             <p>{t('ds.article.ctaText')}</p>
           </div>
-          <Button variant="secondary">{t('ds.article.ctaButton')}</Button>
+          <Button>{t('ds.article.ctaButton')}</Button>
         </aside>
       </main>
     </DSScope>

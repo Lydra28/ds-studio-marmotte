@@ -593,18 +593,22 @@ function Workspace({
         multi={multi}
         onOpen={onOpen}
         view={view}
-        onView={(v) => (v === 'versions' ? openVersions(versionsTab) : setView(v))}
+        onView={(v) => {
+          if (v === 'versions') return openVersions(versionsTab);
+          setView(v);
+          if (v === 'corrections') window.scrollTo(0, 0);
+        }}
         versions={versions.map((v) => v.revision)}
         onVersion={(revision) => openVersions('compare', revision)}
-        boardBadge={
+        correctionsBadge={
           findings.length ? (
             <button
               className="tab-badge warn"
               title={t('app.findingsTitle')}
               aria-label={tn('app.findingsBadge', findings.length)}
               onClick={() => {
-                setView('board');
-                setTimeout(() => void document.getElementById('corrections')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+                setView('corrections');
+                window.scrollTo(0, 0);
               }}
             >
               {findings.length}
@@ -734,6 +738,18 @@ function Workspace({
             setView('board');
           }}
         />
+      )}
+      {view === 'corrections' && (
+        <div className="corrections-view">
+          <Corrections
+            findings={findings}
+            onFix={(f) => f.fix && edit(f.fix.key, f.fix.mode, f.fix.value)}
+            onFixAll={(list) => {
+              for (const f of list) if (f.fix) edit(f.fix.key, f.fix.mode, f.fix.value);
+              setNotice(tn('app.fixesDrafted', list.length));
+            }}
+          />
+        </div>
       )}
       {view === 'versions' && config && (
         <div className="versions-view">
@@ -871,14 +887,6 @@ function Workspace({
               )}
             </div>
           </section>
-          <Corrections
-            findings={findings}
-            onFix={(f) => f.fix && edit(f.fix.key, f.fix.mode, f.fix.value)}
-            onFixAll={(list) => {
-              for (const f of list) if (f.fix) edit(f.fix.key, f.fix.mode, f.fix.value);
-              setNotice(tn('app.fixesDrafted', list.length));
-            }}
-          />
         </aside>
       </main>
       </div>

@@ -1,12 +1,10 @@
 {
   "api.unreachable": "Serveur local inaccessible. Relancer DS-Studio. Votre dernière validation reste sur disque.",
   "api.noResponse": "Le serveur ne répond pas.",
-
   "chrome.accountLabel": "Compte, {email}",
   "chrome.accountLabelPro": "Compte, {email}, Pro",
   "chrome.accountSignin": "Compte, se connecter",
   "chrome.more": "Plus d’actions",
-
   "mascot.findings.one": "{n} écart(s) : regarde « Corrections ».",
   "mascot.findings.other": "{n} écart(s) : regarde « Corrections ».",
   "mascot.allClear": "Plus aucun écart !",
@@ -14,13 +12,13 @@
   "mascot.askFindings.one": "{n} écart(s) · Demander à Lenny",
   "mascot.askFindings.other": "{n} écart(s) · Demander à Lenny",
   "mascot.ask": "Demander à Lenny",
-
   "shell.section.semantic": "Tokens sémantiques",
   "shell.section.type": "Typographie",
   "shell.section.scales": "Échelles",
   "shell.section.components": "Composants",
   "shell.section.names": "Nomenclature",
   "shell.step.wall": "Mur des DA",
+  "shell.step.corrections": "Corrections",
   "shell.home": "DS-Studio, accueil",
   "shell.project": "Projet",
   "shell.newProjectOption": "+ Nouveau projet",
@@ -65,7 +63,6 @@
   "shell.form.repoHint": "Avec un dépôt, DS-Studio lit ses tokens sur cet ordinateur (rien n’est exécuté ni écrit dans le dépôt) et les propose en brouillon à la place du gabarit.",
   "shell.form.privacyHint": "Projets perso seulement : Lenny et le Mur des DA envoient la doctrine et les images à OpenRouter. Jamais pour un travail client confidentiel.",
   "shell.form.create": "Créer le projet",
-
   "onboarding.step.account": "Compte DS-Studio",
   "onboarding.close": "Fermer la présentation",
   "onboarding.closeShort": "Fermer",
@@ -95,7 +92,6 @@
   "onboarding.figma.pair.after": ".",
   "onboarding.figma.pairFallback": "il s’affiche dans le bouton Figma de chaque projet",
   "onboarding.figma.use": "« Transférer » écrit la dernière version acceptée ; « Envoyer les composants » les renvoie ici.",
-
   "assistant.componentChange": "{mark} fiche {name}",
   "assistant.starter.semantic": "Explique-moi la différence entre primitives et tokens sémantiques",
   "assistant.starter.priority": "Qu’est-ce que je devrais corriger en priorité ?",
@@ -114,7 +110,6 @@
   "assistant.message": "Message à Lenny",
   "assistant.placeholder": "Demander…",
   "assistant.send": "Envoyer",
-
   "wall.previewTitle": "Preview de la DA",
   "wall.stale": "Le jeu a changé depuis la génération : cette DA ne s’applique plus. Relancer.",
   "wall.direction": "DA {n} : {name}",
@@ -149,7 +144,6 @@
   "wall.wait": "Environ 20 à 60 s : l’assistant lit les inspirations et compose chaque DA.",
   "wall.lastKept": " La dernière génération enregistrée reste affichée ci-dessous.",
   "wall.savedAt": "Génération enregistrée du {date}",
-
   "app.loading": "Chargement…",
   "app.close": "Fermer",
   "app.untaken.one": " {n} variable(s) du dépôt jamais reprise(s) dans l’atelier, laissée(s) telle(s) quelle(s) dans le code. Pour les reprendre : {path}.",

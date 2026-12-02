@@ -4,6 +4,7 @@
 import Base from '../../layouts/Base.astro';
 import PixelIcon from '../../components/PixelIcon.astro';
 import { FIGMA_PLUGIN } from '../../lib/site';
+import { pathFor } from '../../lib/i18n';
 ---
 
 <Base title="Figma plugin" description="Install the DS-Studio plugin to send the design system to Figma variables.">
@@ -48,6 +49,17 @@ import { FIGMA_PLUGIN } from '../../lib/site';
       </div>
     </li>
   </ol>
+
+  <section class="next" aria-labelledby="data">
+    <h2 id="data">What leaves your computer</h2>
+    <p class="muted">
+      Sending to Figma and sending components stay between Figma and the DS-Studio app, on the same computer. Only the
+      optional assistant needs a connection: it requires a DS-Studio account (app Settings), and each question is sent
+      with the project’s design system (tokens, components, the project’s doctrine and ideas), plus the selection if its
+      box is ticked, to the DS-Studio server, then to OpenRouter and the AI model provider. Details in the <a
+        href={pathFor('en', '/confidentialite/')}>Privacy Policy</a>.
+    </p>
+  </section>
 
   <section class="next" aria-labelledby="linux">
     <h2 id="linux">On Linux</h2>

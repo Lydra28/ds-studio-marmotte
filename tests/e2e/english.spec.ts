@@ -59,6 +59,17 @@ test('anglais : accueil, nouveau projet, planche, écrans d’exemple, versions,
     }
     await page.screenshot({ path: 'test-results/en-preview.png', fullPage: true });
 
+    // Onglet Fixes (fusion de rc.21) : un écart provoqué, puis corrigé.
+    await page.getByLabel('space/sm', { exact: true }).fill('15');
+    await steps.getByRole('button', { name: 'Fixes', exact: true }).click();
+    await expect(page.locator('.corrections-total strong')).toHaveText('1');
+    await expectNoFrench(main(page));
+    await page.getByRole('button', { name: 'Fix all (1)' }).click();
+    await expect(page.getByText('No issues across 4 rules.')).toBeVisible();
+    await expectNoFrench(main(page));
+    await steps.getByRole('button', { name: 'Design system', exact: true }).click();
+    await expect(page.getByLabel('space/sm', { exact: true })).toHaveValue('16');
+
     // Versions : Comparer et Historique.
     await steps.getByRole('button', { name: 'Versions' }).click();
     await expectNoFrench(main(page));

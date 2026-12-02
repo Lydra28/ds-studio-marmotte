@@ -239,45 +239,77 @@ export function Corrections({
   onFixAll: (list: Finding[]) => void;
 }) {
   const fixable = findings.filter((f) => f.fix);
+  // Onglet dédié (demande de Romain du 2026-11-26) : le total en grand, l'état
+  // de chaque règle, puis les écarts groupés par règle.
   return (
     <section className="corrections" id="corrections" aria-labelledby="h-corr">
       <div className="corrections-head">
-        <h2 id="h-corr">{t('panels.fixes.title')}</h2>
+        <div>
+          <h2 id="h-corr">{t('panels.fixes.title')}</h2>
+          <p className="hint">
+            {findings.length === 0
+              ? t('panels.fixes.none', { n: rules.length })
+              : fixable.length
+                ? t('panels.fixes.hint')
+                : t('panels.fixes.manual')}
+          </p>
+        </div>
+        <p className={`corrections-total ${findings.length ? 'is-warn' : 'is-ok'}`}>
+          <strong>{findings.length}</strong>
+          <span>{tn('panels.fixes.unit', findings.length)}</span>
+        </p>
         {fixable.length > 0 && (
           <button className="primary" onClick={() => onFixAll(fixable)}>
             {t('panels.fixes.all', { n: fixable.length })}
           </button>
         )}
       </div>
-      {findings.length > 0 && (
-        <p className="hint">
-          {fixable.length
-            ? t('panels.fixes.hint')
-            : t('panels.fixes.manual')}
-        </p>
-      )}
-      {findings.length === 0 ? (
-        <p className="hint">
-          {t('panels.fixes.none', { n: rules.length, list: rules.map((r) => r.label.toLowerCase()).join(', ') })}
-        </p>
-      ) : (
-        <ul>
-          {findings.map((f, i) => (
-            <li key={`${f.rule}-${f.key}-${f.mode}-${i}`}>
-              <p>
-                <code>{f.key}</code> {f.mode && <small>{f.mode}</small>}
-                <br />
-                {f.message}
-              </p>
-              {f.fix ? (
-                <button onClick={() => onFix(f)}>{t('panels.fixes.try', { label: f.fixLabel ?? '' })}</button>
-              ) : (
-                f.fixLabel && <small className="hint">{t('panels.fixes.lead', { label: f.fixLabel })}</small>
-              )}
+      <ul className="corrections-rules" aria-label={t('panels.fixes.rules')}>
+        {rules.map((r) => {
+          const n = findings.filter((f) => f.rule === r.id).length;
+          return (
+            <li key={r.id} className={n ? 'is-warn' : 'is-ok'}>
+              <span className="corrections-count" aria-hidden="true">
+                {n || '✓'}
+              </span>
+              {r.label}
+              <span className="sr-only">{n ? tn('panels.fixes.ruleIssues', n) : t('panels.fixes.ruleOk')}</span>
             </li>
-          ))}
-        </ul>
-      )}
+          );
+        })}
+      </ul>
+      {[
+        ...rules.map((r) => [r.id, r.label, findings.filter((f) => f.rule === r.id)] as const),
+        // Écart d'une règle inconnue : compté dans le total, donc listé aussi.
+        ['autres', t('panels.fixes.other'), findings.filter((f) => !rules.some((r) => r.id === f.rule))] as const,
+      ]
+        .filter(([, , list]) => list.length > 0)
+        .map(([id, label, list]) => (
+          <div key={id} className="corrections-group">
+            <h3>{label}</h3>
+            <ul>
+              {list.map((f, i) => (
+                <li key={`${f.rule}-${f.key}-${f.mode}-${i}`}>
+                  <p>
+                    <code>{f.key}</code> {f.mode && <small>{f.mode}</small>}
+                    <br />
+                    {f.message}
+                  </p>
+                  {f.fix ? (
+                    <button
+                      onClick={() => onFix(f)}
+                      aria-label={t('panels.fixes.tryFor', { label: f.fixLabel ?? '', target: `${f.key}${f.mode ? ` (${f.mode})` : ''}` })}
+                    >
+                      {t('panels.fixes.try', { label: f.fixLabel ?? '' })}
+                    </button>
+                  ) : (
+                    f.fixLabel && <small className="hint">{t('panels.fixes.lead', { label: f.fixLabel })}</small>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
     </section>
   );
 }

@@ -31,18 +31,40 @@ dédiées) et le composant Button de la dernière version acceptée, dans une
 page qui lui est réservée. Il ne renomme rien et ne touche pas à ce qu'il
 n'a pas créé.
 
-Ce que le plugin lit : la liste des composants du fichier, pour les renvoyer
-à l'atelier sous forme de fiches à importer ; la sélection courante, résumée
-en lecture seule et seulement si la case est cochée, pour l'assistant.
+Ce que le plugin lit, en lecture seule :
+- les composants de toutes les pages du fichier, seulement au clic sur
+  « Envoyer les composants » (400 au plus : nom, description, page,
+  propriétés de variante, nom et type des autres
+  propriétés, noms des variables liées), envoyés à l'atelier
+  sur votre poste seulement ;
+- la sélection courante, seulement si la case « Envoyer la sélection » est
+  cochée au moment d'une question à l'assistant (décochée à chaque
+  ouverture ; 60 calques au plus : nom et type des calques, tailles,
+  espacements, rayon, couleurs, texte, police et style, composant principal
+  des instances, variables liées, nom du fichier).
 
 Remise à zéro : supprime uniquement ce que DS-Studio a écrit, après avoir
 montré la liste et demandé une confirmation.
 
 Réseau : le plugin ne parle qu'à l'application DS-Studio sur votre poste
-(localhost). Seule exception : une question posée à l'assistant, et la
-sélection si vous cochez la case, passent par le serveur DS-Studio vers le
-modèle d'IA, sans y être conservées. Il faut l'application DS-Studio
-installée et un code d'appairage affiché par celle-ci.
+(localhost). Tout reste sur le poste, sauf les questions à l'assistant
+(facultatif, compte DS-Studio requis) : chaque question part avec les
+8 derniers messages, le design system du projet ouvert dans DS-Studio
+(nom, doctrine et idées du projet, tokens et modes, fiches de composants,
+écarts aux règles) et, si la
+case est cochée, le résumé de la sélection. Trajet : application DS-Studio
+→ serveur DS-Studio (api.design-system-studio.fr) → OpenRouter → fournisseur
+du modèle d'IA (DeepSeek). DS-Studio n'enregistre pas ce contenu,
+seulement le coût, la date, le modèle et le nombre de jetons de chaque
+appel (12 mois, puis un total mensuel) ; OpenRouter et le fournisseur du
+modèle le traitent selon leurs propres règles, sans exigence de
+non-conservation (ZDR) pour ce flux. La conversation reste dans la fenêtre
+du plugin. Figma garde pour le plugin, sur le poste, l'adresse locale de
+l'app, le code d'appairage et le projet choisi. Confidentialité :
+https://design-system-studio.fr/confidentialite/
+
+Il faut l'application DS-Studio installée et un code d'appairage affiché
+par celle-ci.
 
 Catégorie : Design tools.
 
