@@ -102,7 +102,8 @@ try {
     },
   );
   const code = await new Promise((r) => second.once('exit', r));
-  assert.equal(code, 1);
+  // 3 = « déjà utilisé » (EXIT_BUSY d'app/server/index.ts, lu par desktop/main.mjs).
+  assert.equal(code, 3);
   await stop();
   await start();
   post = await session();
