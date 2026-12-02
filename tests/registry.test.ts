@@ -4,7 +4,8 @@ import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Registry, SITE_HTTP, coverOf, openInstance, siteNotice, siteOrigin, slugify, withSite } from '../app/server/registry.js';
+import { setLang } from '../app/shared/i18n.js';
+import { Registry, siteHttp, coverOf, openInstance, siteNotice, siteOrigin, slugify, withSite } from '../app/server/registry.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const template = path.join(root, 'templates/blank/design-system.tokens.json');
@@ -50,14 +51,31 @@ test('projets : liste, création vierge au nom unique, lien Figma vérifié, ins
   assert.equal(slugify('  Été / Hiver !! '), 'ete-hiver');
 });
 
+test('projet vierge en anglais : descriptions des tokens traduites, valeurs identiques au modèle', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ds-projects-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  setLang('en');
+  t.after(() => setLang('fr'));
+  const registry = Registry.folder(dir, template);
+  const slug = await registry.create({ name: 'Blank' });
+  const made = JSON.parse(await readFile(path.join(dir, slug, 'design-system.tokens.json'), 'utf8'));
+  const source = JSON.parse(await readFile(template, 'utf8'));
+  assert.equal(made.tokens['bg/canvas'].$description, 'Page background');
+  for (const [name, token] of Object.entries(made.tokens) as [string, { $description?: string }][]) {
+    assert.ok(!/[àâçéèêëîïôûù]/i.test(token.$description ?? ''), name);
+    assert.deepEqual({ ...token, $description: undefined }, { ...source.tokens[name], $description: undefined });
+  }
+  await registry.flush();
+});
+
 test('site en direct : adresse posée ou changée sur un projet existant, http écarté avec un message', async (t) => {
   // Même règle qu'à la création : https, origine seule ; http et adresses privées refusés.
   assert.equal(siteOrigin(' https://devonia.fr/projets?x=1 '), 'https://devonia.fr/');
-  assert.throws(() => siteOrigin('http://devonia.fr/'), (e: Error) => e.message === SITE_HTTP);
+  assert.throws(() => siteOrigin('http://devonia.fr/'), (e: Error) => e.message === siteHttp());
   assert.throws(() => siteOrigin('devonia'), /Adresse du site attendue/);
   assert.throws(() => siteOrigin('https://localhost:3000/'), /Lien refusé/);
   // Création : l'adresse http reste lue pour les styles, mais le message le dit.
-  assert.equal(siteNotice('http://devonia.fr/'), SITE_HTTP);
+  assert.equal(siteNotice('http://devonia.fr/'), siteHttp());
   assert.equal(siteNotice('https://devonia.fr/'), null);
   assert.equal(siteNotice(''), null);
 

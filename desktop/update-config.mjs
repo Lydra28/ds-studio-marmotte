@@ -5,15 +5,17 @@
 
 /**
  * @param {{ platform: string; packaged: boolean; build: { url?: string; channel?: string; macSigned?: boolean } | null }} input
- * @returns {{ enabled: boolean; reason: string | null; url: string | null; channel: string }}
+ * `reason` : code stable (`source`, `noFeed`, `macUnsigned`), traduit à
+ * l'affichage par le serveur local (`updateReason` d'app/server/desktop.ts).
+ * @returns {{ enabled: boolean; reason: 'source' | 'noFeed' | 'macUnsigned' | null; url: string | null; channel: string }}
  */
 export function resolveUpdateConfig({ platform, packaged, build }) {
   const channel = typeof build?.channel === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(build.channel) ? build.channel : 'stable';
   const url = typeof build?.url === 'string' && /^https:\/\/[^\s]+$/.test(build.url) ? build.url.replace(/\/+$/, '') : null;
-  if (!packaged) return { enabled: false, reason: 'Mises à jour désactivées depuis les sources.', url, channel };
-  if (!url) return { enabled: false, reason: 'Aucun flux de mise à jour configuré dans cette version.', url: null, channel };
+  if (!packaged) return { enabled: false, reason: 'source', url, channel };
+  if (!url) return { enabled: false, reason: 'noFeed', url: null, channel };
   // Squirrel.Mac refuse une app non signée : le flux resterait en erreur.
   if (platform === 'darwin' && build?.macSigned !== true)
-    return { enabled: false, reason: 'Mises à jour manuelles sur Mac jusqu’à la signature de l’app.', url, channel };
+    return { enabled: false, reason: 'macUnsigned', url, channel };
   return { enabled: true, reason: null, url, channel };
 }

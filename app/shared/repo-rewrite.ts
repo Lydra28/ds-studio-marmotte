@@ -2,6 +2,8 @@ import { exportName, value as codeValue } from './export.js';
 import { aliasTarget, cssName, isAlias, resolve, type TokenSet, type TokenType, type TokenValue } from './model.js';
 import type { PlanEntry, PlanToken } from './repo-propose.js';
 import { parseColor, parseLength } from './repo-scan.js';
+// `tr` : `t` est déjà le nom des tokens parcourus dans ce fichier.
+import { t as tr, tn } from './i18n.js';
 
 // PR qui modifie le code (plan GitHub, G5) : plan de remplacement (G3) +
 // fichiers de la branche de base → fichiers réécrits. Pur et déterministe :
@@ -20,8 +22,9 @@ export function stillProposed(proposed: string[] | undefined, readAt: string, ac
   return (proposed ?? []).filter((k) => !taken.has(k));
 }
 
-// Chemin pour reprendre un token jamais repris : PR (github.ts) et app (App.tsx).
-export const RETAKE_PATH = '« GitHub » → « Relire le dépôt » → « Mettre en brouillon » → « Voir le diff et valider », puis accepter une nouvelle version';
+// Chemin pour reprendre un token jamais repris : PR (github.ts) et app (App.tsx),
+// dans la langue de l'interface, lu à l'appel.
+export const retakePath = () => tr('repoRewrite.retakePath');
 
 export interface Skipped {
   file: string;
@@ -126,7 +129,7 @@ export function rewriteRepo(input: {
   const otherModes = (key: string, code: string) => {
     const t = set.tokens[key];
     const [root, ...rest] = set.modes[t.$collection];
-    for (const m of rest) if (t.$values[m] !== undefined && t.$values[m] !== t.$values[root]) modeNotes.push(`${code} (${m} : ${write(key, t.$values[m])})`);
+    for (const m of rest) if (t.$values[m] !== undefined && t.$values[m] !== t.$values[root]) modeNotes.push(tr('repoRewrite.modeValue', { code, mode: m, value: write(key, t.$values[m]) }));
   };
   const same = (type: TokenType, current: string, v: TokenValue, detector: string) => {
     const cur = current.trim();
@@ -163,19 +166,19 @@ export function rewriteRepo(input: {
       if (t.uses === 0 && b && at! >= b.start && at! <= b.end && new RegExp(`^\\s*${escape(t.code)}\\s*:\\s*${escape(t.value)}\\s*;?\\s*\\r?$`).test(row)) {
         edit(t.file, { at: b.start, end: Math.min(b.end + 1, text!.length), text: '', line: t.line, value: t.code });
         out.removed.push(t.code);
-      } else skip(t.file, t.line, t.code, t.uses === null ? 'retiré dans l’atelier : déclaration à retirer à la main (usages non mesurés)' : 'retiré dans l’atelier : déclaration à retirer à la main');
+      } else skip(t.file, t.line, t.code, tr(t.uses === null ? 'repoRewrite.removedManualUnmeasured' : 'repoRewrite.removedManual'));
       continue;
     }
     otherModes(t.key, t.code);
     const v = token.$values[rootMode(t.key)];
     if (v === undefined || same(token.$type, t.value, v, t.detector)) continue;
     if (!CSS_DECL.has(t.detector)) {
-      skip(t.file, t.line, t.code, `valeur à reporter à la main : ${write(t.key, v)}`);
+      skip(t.file, t.line, t.code, tr('repoRewrite.valueManual', { value: write(t.key, v) }));
       continue;
     }
     const at = text === undefined ? null : locate(text, t.offset, t.value, t.line);
     if (at === null) {
-      skip(t.file, t.line, t.code, 'déclaration déplacée depuis la lecture du dépôt');
+      skip(t.file, t.line, t.code, tr('repoRewrite.declMoved'));
       continue;
     }
     let next: string;
@@ -215,9 +218,7 @@ export function rewriteRepo(input: {
       });
       edit(file, { at: insertAt, end: insertAt, text: lines.join(''), line: anchor!.line, value: '' });
     } else
-      out.notes.push(
-        `${fresh.length} token(s) du DS absent(s) du code non écrit(s) : aucun fichier de variables CSS où les ajouter sans risque. Export CSS de l’atelier à brancher à la main.`,
-      );
+      out.notes.push(tn('repoRewrite.notWritten', fresh.length));
   }
 
   // 3. Valeurs en dur rattachées à un token : remplacées par sa variable.
@@ -227,24 +228,24 @@ export function rewriteRepo(input: {
       continue;
     }
     if (!set.tokens[e.token]) {
-      skip(e.file, e.line, e.value, proposed.has(e.token) ? `token ${e.token} jamais repris dans l’atelier` : 'token retiré dans l’atelier');
+      skip(e.file, e.line, e.value, proposed.has(e.token) ? tr('repoRewrite.neverTaken', { token: e.token }) : tr('repoRewrite.tokenRemoved'));
       continue;
     }
     if (JS_VIA.has(e.via) || /^['"`]/.test(e.value)) {
-      skip(e.file, e.line, e.value, 'objet de style JS : à remplacer à la main');
+      skip(e.file, e.line, e.value, tr('repoRewrite.jsStyle'));
       continue;
     }
     const text = files.get(e.file);
     const at = text === undefined ? null : locate(text, e.offset, e.value, e.line);
     if (at === null) {
-      skip(e.file, e.line, e.value, 'valeur déplacée depuis la lecture du dépôt');
+      skip(e.file, e.line, e.value, tr('repoRewrite.valueMoved'));
       continue;
     }
     let next = cssRef(e.token);
     if (e.via === 'class') {
       const util = /^([a-z]+(?:-[a-z]+)*)-\[/.exec(e.value)?.[1];
       if (!util) {
-        skip(e.file, e.line, e.value, 'classe non reconnue');
+        skip(e.file, e.line, e.value, tr('repoRewrite.unknownClass'));
         continue;
       }
       next = `${util}-[${e.kind === 'color' ? 'color' : e.kind === 'length' ? 'length' : 'family-name'}:${next}]`;
@@ -259,7 +260,7 @@ export function rewriteRepo(input: {
     for (const e of list) {
       const prev = kept.at(-1);
       if (prev && e.at < prev.end) {
-        skip(path, e.line, e.value, 'chevauche un autre remplacement');
+        skip(path, e.line, e.value, tr('repoRewrite.overlap'));
         continue;
       }
       kept.push(e);
@@ -275,7 +276,7 @@ export function rewriteRepo(input: {
   }
   out.files.sort((a, b) => a.path.localeCompare(b.path));
   if (modeNotes.length)
-    out.notes.push(`Valeurs d’un autre mode (mobile, sombre) non écrites dans le code, à reporter à la main : ${modeNotes.slice(0, 20).join(', ')}${modeNotes.length > 20 ? '…' : ''}.`);
-  if (input.truncated) out.notes.push('Dépôt lu en partie (bornes de lecture) : des valeurs en dur restent hors du plan.');
+    out.notes.push(tr('repoRewrite.otherModes', { list: modeNotes.slice(0, 20).join(', '), more: modeNotes.length > 20 ? '…' : '' }));
+  if (input.truncated) out.notes.push(tr('repoRewrite.partial'));
   return out;
 }

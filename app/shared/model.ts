@@ -5,6 +5,14 @@ import {
   componentsSchema,
   type ComponentDoc,
 } from './components.js';
+import { t } from './i18n.js';
+
+// Erreur métier du jeu de tokens (inconnu, déjà existant, utilisé, alias
+// circulaire…), montrée telle quelle à l'utilisateur : reconnue par son code
+// (`instanceof` ou `code`), jamais par son texte, qui suit la langue.
+export class TokenSetError extends Error {
+  readonly code = 'token-set';
+}
 
 // Jeu de tokens v2 : trois collections calquées sur Figma (Primitives, Tokens,
 // Typography), des modes par collection et des alias `{chemin}` vers une autre
@@ -70,28 +78,28 @@ function checkRaw(type: TokenType, value: TokenValue): string | null {
     case 'color':
       return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value)
         ? null
-        : 'couleur #RRGGBB attendue';
+        : t('model.raw.color');
     case 'dimension':
       return typeof value === 'number' && value >= 0 && value <= 2000
         ? null
-        : 'nombre de 0 à 2000 (px) attendu';
+        : t('model.raw.dimension');
     case 'fontFamily':
       return typeof value === 'string' &&
         value.trim().length > 0 &&
         !/[;{}<>]/.test(value)
         ? null
-        : 'nom de police attendu';
+        : t('model.raw.fontFamily');
     case 'fontWeight':
       return typeof value === 'number' &&
         value >= 100 &&
         value <= 900 &&
         value % 100 === 0
         ? null
-        : 'graisse de 100 à 900 attendue';
+        : t('model.raw.fontWeight');
     case 'number':
       return typeof value === 'number' && value >= 0 && value <= 1000
         ? null
-        : 'nombre de 0 à 1000 attendu';
+        : t('model.raw.number');
   }
 }
 
@@ -101,23 +109,23 @@ export function validateSet(set: {
 }): string[] {
   const issues: string[] = [];
   const entries = Object.entries(set.tokens);
-  if (entries.length > 500) issues.push('500 tokens au maximum.');
+  if (entries.length > 500) issues.push(t('model.tooMany'));
   for (const [key, token] of entries) {
     const expected = [...set.modes[token.$collection]].sort().join(',');
     if (Object.keys(token.$values).sort().join(',') !== expected)
-      issues.push(`${key} : modes attendus ${expected}.`);
+      issues.push(t('model.modesExpected', { key, expected }));
     for (const [mode, value] of Object.entries(token.$values)) {
       if (!isAlias(value)) {
         const problem = checkRaw(token.$type, value);
-        if (problem) issues.push(`${key} (${mode}) : ${problem}.`);
+        if (problem) issues.push(t('model.valueProblem', { key, mode, problem }));
         continue;
       }
       if (token.$collection === 'primitives')
-        issues.push(`${key} : une primitive porte une valeur brute, pas un alias.`);
+        issues.push(t('model.primitiveAlias', { key }));
       const target = set.tokens[aliasTarget(value)];
-      if (!target) issues.push(`${key} (${mode}) : alias ${value} introuvable.`);
+      if (!target) issues.push(t('model.aliasMissing', { key, mode, value }));
       else if (target.$type !== token.$type)
-        issues.push(`${key} (${mode}) : alias ${value} d'un autre type.`);
+        issues.push(t('model.aliasType', { key, mode, value }));
     }
   }
   if (!issues.length)
@@ -137,9 +145,9 @@ export function resolve(
   seen: string[] = [],
 ): TokenValue {
   if (seen.includes(key))
-    throw new Error(`Alias circulaire : ${[...seen, key].join(' → ')}.`);
+    throw new TokenSetError(t('model.circular', { path: [...seen, key].join(' → ') }));
   const token = set.tokens[key];
-  if (!token) throw new Error(`Token inconnu : ${key}.`);
+  if (!token) throw new TokenSetError(t('model.unknownToken', { key }));
   const modes = set.modes[token.$collection];
   const mode = modes.includes(selection[token.$collection] ?? '')
     ? selection[token.$collection]!
@@ -209,7 +217,7 @@ export function applyChanges(set: TokenSet, changes: Change[]): TokenSet {
     !('op' in c) ? `${c.key}@${c.mode}` : c.op === 'component' ? `component:${c.name}` : `${c.op}:${c.key}`,
   );
   if (new Set(ids).size !== ids.length)
-    throw new Error('Un token ne peut apparaître deux fois dans le même mode.');
+    throw new TokenSetError(t('model.twice'));
   const next = structuredClone(set);
   const removed: string[] = [];
   for (const change of changes) {
@@ -217,24 +225,24 @@ export function applyChanges(set: TokenSet, changes: Change[]): TokenSet {
       const all = (next.components ??= {});
       if (change.component) all[change.name] = structuredClone(change.component);
       else if (all[change.name]) delete all[change.name];
-      else throw new Error(`Composant inconnu : ${change.name}.`);
+      else throw new TokenSetError(t('model.unknownComponent', { name: change.name }));
       continue;
     }
     if ('op' in change && change.op === 'add') {
       if (next.tokens[change.key])
-        throw new Error(`Token déjà existant : ${change.key}.`);
+        throw new TokenSetError(t('model.tokenExists', { key: change.key }));
       next.tokens[change.key] = structuredClone(change.token);
       continue;
     }
     const token = next.tokens[change.key];
-    if (!token) throw new Error(`Token inconnu : ${change.key}.`);
+    if (!token) throw new TokenSetError(t('model.unknownToken', { key: change.key }));
     if ('op' in change) {
       delete next.tokens[change.key];
       removed.push(change.key);
       continue;
     }
     if (!(change.mode in token.$values))
-      throw new Error(`Mode inconnu pour ${change.key} : ${change.mode}.`);
+      throw new TokenSetError(t('model.unknownMode', { key: change.key, mode: change.mode }));
     token.$values[change.mode] = change.value;
   }
   for (const key of removed) {
@@ -242,7 +250,7 @@ export function applyChanges(set: TokenSet, changes: Change[]): TokenSet {
     if (next.tokens[key]) continue;
     const users = referrers(next, key);
     if (users.length)
-      throw new Error(`Token utilisé par ${users.join(', ')} : changer ces alias avant de retirer ${key}.`);
+      throw new TokenSetError(t('model.tokenInUse', { users: users.join(', '), key }));
   }
   return tokenSetSchema.parse(next);
 }
@@ -418,7 +426,7 @@ export const isV1Tokens = (input: unknown): input is Record<string, V1Token> =>
   !!input && typeof input === 'object' && 'color.brand' in input;
 function v1Token(key: string, value: TokenValue): [string, Token] {
   const target = v1Map[key];
-  if (!target) throw new Error(`Token v1 inconnu : ${key}.`);
+  if (!target) throw new Error(t('model.unknownV1', { key }));
   const type: TokenType =
     key === 'font.family' ? 'fontFamily' : key.startsWith('color.') ? 'color' : 'dimension';
   return [

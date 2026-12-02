@@ -1,0 +1,114 @@
+---
+// /en/privacy/ (i18n/routes.json) : traduction fidèle de
+// pages/confidentialite.astro, qui fait foi (clause de langue en tête).
+// Durées reprises de RETENTION (server/retention.ts) comme la page française :
+// changer les trois ensemble, gardé par tests/privacy-retention.test.ts.
+import Base from '../../layouts/Base.astro';
+import { pathFor, t } from '../../lib/i18n';
+---
+
+<Base title="Privacy Policy">
+  <div class="prose">
+    <h1>Privacy Policy</h1>
+    <p class="legal-lang">
+      This English version is provided for convenience. The French version (<a href={pathFor('fr', '/confidentialite/')} lang="fr"
+        >{t('fr', 'site.foot.privacy')}</a
+      >) is the legally binding one; in case of discrepancy, it prevails.
+    </p>
+    <h2>What stays on your computer</h2>
+    <p>
+      Your projects, tokens, versions, conversations with the assistant, inspiration and Moodboard screenshots stay in
+      the folder chosen on your computer. The DS-Studio server keeps no copy of them.
+    </p>
+    <h2>What the server keeps</h2>
+    <ul>
+      <li>Your email address and, if you have chosen one, a hash of your password (never the password itself)</li>
+      <li>
+        If you sign in with Google or GitHub: your account identifier with that provider and the email address it has
+        verified
+      </li>
+      <li>Your tier, your credit balance, your subscription and the Stripe customer identifier</li>
+      <li>Your purchases (date, amount) and, if you withdraw, the name given in your statement</li>
+      <li>The cost and date of each call to the model, without its content</li>
+      <li>Your sign-in sessions and the date of your last activity</li>
+    </ul>
+    <h2>What passes through without being kept</h2>
+    <p>
+      Questions to the assistant and Moodboard images pass through the DS-Studio server to the model provider
+      (OpenRouter), without being stored by DS-Studio.
+    </p>
+    <p>
+      Only at your request, the agent can name the values of your GitHub repository that have no token: the app first
+      shows you the exact excerpts (the line of code and the header of its block, never a whole file;
+      <code>.env</code> files, configs and lines that look like a secret left out) and nothing is sent before your confirmation, asked
+      again every time. These excerpts follow the same route, without being stored by DS-Studio; DS-Studio asks
+      OpenRouter to route them only to providers that commit to not retaining data (ZDR); without such a provider, the
+      sending fails.
+    </p>
+    <h2>Sign-in with Google or GitHub</h2>
+    <p>
+      If you choose “Continue with Google” or “Continue with GitHub”, DS-Studio receives from that provider, with your
+      agreement, your account identifier and your verified email address, nothing else. This data is used only to create
+      your DS-Studio account or to sign you in to it: it is not sold, shared, or used for advertising or to train a
+      model. The access token issued by the provider is used once, to read your identity, then discarded. Signing in
+      with GitHub gives no access to your repositories.
+    </p>
+    <p>
+      DS-Studio’s use of information received from Google APIs adheres to the <a
+        href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+      including the Limited Use requirements. You can revoke this access at any time from your Google or GitHub account:
+      your DS-Studio account remains, and “Forgot password” lets you get back into it.
+    </p>
+    <h2>GitHub</h2>
+    <p>
+      The GitHub connection (DS-Studio Pro) links the app to your GitHub account, without going through the DS-Studio
+      server: the connection tokens stay on your computer. The app reads the repository you choose in memory, without
+      running anything, and only writes a branch and a pull request to it when you accept a version. GitHub processes
+      this data under its own terms, as for any tool connected to your account.
+    </p>
+    <h2>Processors</h2>
+    <ul>
+      <li>Render (hosting of the server and the database)</li>
+      <li>Cloudflare (site and network)</li>
+      <li>Stripe (payment: DS-Studio never sees your card)</li>
+      <li>Resend (confirmation, password and sign-in alert emails)</li>
+      <li>OpenRouter (AI models)</li>
+      <li>Sentry (server errors)</li>
+    </ul>
+    <h2>Cookies</h2>
+    <p>
+      Two cookies, needed for signing in: <code>ds_session</code> on this site, and <code>ds_oauth</code>, set for ten
+      minutes by the server during a sign-in with Google or GitHub to check that the return really comes from your
+      browser. No audience measurement or advertising cookies.
+    </p>
+    <h2>Retention periods</h2>
+    <ul>
+      <li>Account never confirmed: deleted 30 days after its creation.</li>
+      <li>
+        Account inactive (no sign-in) for 3 years: deleted, after a warning email 30 days before. An account with a
+        purchased balance or an ongoing subscription is never deleted automatically.
+      </li>
+      <li>Sign-in sessions: deleted when they expire (30 days without use).</li>
+      <li>Links and codes sent by email: deleted 30 days after they expire.</li>
+      <li>Google or GitHub identifier: kept as long as the account exists, erased with it.</li>
+      <li>
+        App sign-in code, with a hash of the IP address and the country of the request: deleted as soon as it expires (10
+        minutes).
+      </li>
+      <li>Details of each call to the model: 12 months, then only a monthly total.</li>
+      <li>
+        After the deletion of an account that has paid: the address, password, sessions and usage are erased; the history
+        of purchases, payments and credits and the Stripe customer identifier are kept for 10 years (accounting
+        obligation), without email address or name, then erased.
+      </li>
+    </ul>
+    <h2>Your rights</h2>
+    <p>
+      You can request access to, rectification or deletion of your account at <a
+        href="mailto:design.sys.studio@gmail.com">design.sys.studio@gmail.com</a>: you will get an answer within one month. An ongoing
+      subscription is cancelled first; the remaining credit balance is lost on deletion, except in the cases provided
+      for by the <a href={pathFor('en', '/cgv/')}>terms of sale</a> (sections 2, 4, 5 and 11). A complaint can be lodged
+      with the CNIL.
+    </p>
+  </div>
+</Base>

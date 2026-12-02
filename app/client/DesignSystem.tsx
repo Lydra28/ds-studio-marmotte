@@ -7,6 +7,7 @@ import {
   tokenCss,
   type TokenSet,
 } from '../shared/model.js';
+import { t, type AppKey } from '../shared/i18n.js';
 
 // Composants partagés du DS : ils ne lisent que des variables CSS issues des
 // tokens sémantiques. Le chrome de l'atelier n'en dépend pas.
@@ -128,42 +129,39 @@ export function PreviewScreen({ set }: { set: TokenSet }) {
   return (
     <DSScope set={set} className="ds-screen">
       <header className="ds-top">
-        <strong>Projet</strong>
-        <nav aria-label="Navigation de démonstration">
+        <strong>{t('ds.demo.brand')}</strong>
+        <nav aria-label={t('ds.demo.nav')}>
           <a href="#accueil" aria-current="page">
-            Accueil
+            {t('ds.demo.home')}
           </a>
-          <a href="#suivi">Suivi</a>
-          <a href="#profil">Profil</a>
+          <a href="#suivi">{t('ds.demo.updates')}</a>
+          <a href="#profil">{t('ds.demo.profile')}</a>
         </nav>
       </header>
       <main>
-        <p className="ds-kicker">Aperçu appliqué</p>
-        <h1>Les tokens en situation.</h1>
-        <p className="ds-lead">
-          Chaque valeur essayée dans l’atelier s’applique ici avant d’être
-          enregistrée.
-        </p>
+        <p className="ds-kicker">{t('ds.preview.kicker')}</p>
+        <h1>{t('ds.preview.title')}</h1>
+        <p className="ds-lead">{t('ds.preview.lead')}</p>
         <div className="ds-row">
-          <Button>Action principale</Button>
-          <Button variant="secondary">Secondaire</Button>
-          <Button variant="ghost">Discrète</Button>
-          <Button disabled>Indisponible</Button>
+          <Button>{t('ds.preview.primary')}</Button>
+          <Button variant="secondary">{t('ds.preview.secondary')}</Button>
+          <Button variant="ghost">{t('ds.preview.ghost')}</Button>
+          <Button disabled>{t('ds.preview.disabled')}</Button>
         </div>
         <div className="ds-grid">
           <Card
-            kicker="Statut"
-            title="Tout est sous contrôle"
-            action={<Button variant="secondary">Voir le détail</Button>}
+            kicker={t('ds.preview.card1.kicker')}
+            title={t('ds.preview.card1.title')}
+            action={<Button variant="secondary">{t('ds.preview.card1.action')}</Button>}
           >
-            Une carte regroupe une information et son action.
+            {t('ds.preview.card1.text')}
           </Card>
           <Card
-            kicker="Historique"
-            title="Trois changements cette semaine"
-            action={<Button variant="ghost">Ouvrir</Button>}
+            kicker={t('ds.preview.card2.kicker')}
+            title={t('ds.preview.card2.title')}
+            action={<Button variant="ghost">{t('ds.preview.card2.action')}</Button>}
           >
-            Le texte secondaire doit rester lisible sur la surface.
+            {t('ds.preview.card2.text')}
           </Card>
         </div>
         <form
@@ -173,17 +171,17 @@ export function PreviewScreen({ set }: { set: TokenSet }) {
             setSent(true);
           }}
         >
-          <Input label="Nom" placeholder="Camille" />
+          <Input label={t('ds.preview.name')} placeholder={t('ds.demo.firstName')} />
           <Input
-            label="E-mail"
+            label={t('ds.preview.email')}
             type="email"
-            placeholder="camille@"
-            error="Ajouter une adresse complète pour recevoir les alertes."
+            placeholder={t('ds.demo.emailPlaceholder')}
+            error={t('ds.preview.emailError')}
           />
-          <Input label="Champ désactivé" placeholder="Non disponible" disabled />
-          <Button>{sent ? 'Enregistré ✓' : 'Enregistrer'}</Button>
+          <Input label={t('ds.preview.disabledField')} placeholder={t('ds.preview.disabledPlaceholder')} disabled />
+          <Button>{sent ? t('ds.demo.saved') : t('ds.preview.save')}</Button>
         </form>
-        <section className="ds-states" aria-label="États du bouton">
+        <section className="ds-states" aria-label={t('ds.preview.states')}>
           <p className="ds-kicker">Button · State</p>
           <div className="ds-row">
             <Button>default</Button>
@@ -199,12 +197,13 @@ export function PreviewScreen({ set }: { set: TokenSet }) {
 
 // Écrans d'exemple : le DS appliqué à des interfaces crédibles, pour tout
 // projet (avec ou sans site). Seulement des tokens sémantiques, comme la planche.
+// Nom : clé de traduction, lue au rendu.
 export const screens = [
-  ['ds', 'Composants'],
-  ['dashboard', 'Tableau de bord'],
-  ['form', 'Formulaire'],
-  ['article', 'Article'],
-] as const;
+  ['ds', 'ds.screen.components'],
+  ['dashboard', 'ds.screen.dashboard'],
+  ['form', 'ds.screen.form'],
+  ['article', 'ds.screen.article'],
+] as const satisfies readonly (readonly [string, AppKey])[];
 export type Screen = (typeof screens)[number][0];
 const isScreen = (v: string | null): v is Screen => screens.some(([id]) => id === v);
 export const previewSrc = (screen: Screen) => (screen === 'ds' ? '/?preview=1' : `/?preview=1&screen=${screen}`);
@@ -232,9 +231,10 @@ export function PreviewGap({ set, site = false }: { set: TokenSet; site?: boolea
   if (!previewUnfit(set)) return null;
   return (
     <p className="hint preview-gap" role="note">
-      Les écrans d’exemple lisent les noms du gabarit (<code>bg/brand</code>, <code>text/primary</code>…), absents de
-      ce projet : ils ne suivent pas vos tokens. Vos tokens sont sur la planche.
-      {site ? ' Votre site avec vos tokens : « Site en direct ».' : ''}
+      {t('ds.gap.before')}
+      <code>bg/brand</code>, <code>text/primary</code>
+      {t('ds.gap.after')}
+      {site ? t('ds.gap.site') : ''}
     </p>
   );
 }
@@ -244,7 +244,7 @@ export function ScreenPicker({
   value,
   onChange,
   site = false,
-  label = 'Écran de la preview',
+  label = t('ds.picker.label'),
 }: {
   value: Screen | 'site';
   onChange: (value: Screen | 'site') => void;
@@ -258,24 +258,32 @@ export function ScreenPicker({
       value={value}
       onChange={(e) => onChange(e.target.value as Screen | 'site')}
     >
-      {site && <option value="site">Site en direct</option>}
+      {site && <option value="site">{t('ds.picker.site')}</option>}
       {screens.map(([id, name]) => (
         <option key={id} value={id}>
-          {name}
+          {t(name)}
         </option>
       ))}
     </select>
   );
 }
 
-function DemoTop({ current }: { current: string }) {
+// Pages de la démo : ancre stable, libellé traduit au rendu.
+const demoPages = [
+  ['accueil', 'ds.demo.home'],
+  ['suivi', 'ds.demo.updates'],
+  ['profil', 'ds.demo.profile'],
+] as const;
+type DemoPage = (typeof demoPages)[number][0];
+
+function DemoTop({ current }: { current: DemoPage }) {
   return (
     <header className="ds-top">
-      <strong>Projet</strong>
-      <nav aria-label="Navigation de démonstration">
-        {['Accueil', 'Suivi', 'Profil'].map((n) => (
-          <a key={n} href={`#${n.toLowerCase()}`} aria-current={n === current ? 'page' : undefined}>
-            {n}
+      <strong>{t('ds.demo.brand')}</strong>
+      <nav aria-label={t('ds.demo.nav')}>
+        {demoPages.map(([id, label]) => (
+          <a key={id} href={`#${id}`} aria-current={id === current ? 'page' : undefined}>
+            {t(label)}
           </a>
         ))}
       </nav>
@@ -283,30 +291,31 @@ function DemoTop({ current }: { current: string }) {
   );
 }
 
+// Clés de traduction, lues au rendu.
 const activity = [
-  ['Palette mise à jour', 'Il y a 2 h', 'ok', 'Validé'],
-  ['Contraste du bouton secondaire', 'Hier', 'alert', 'À revoir'],
-  ['Nouvelle typo de titre', 'Lundi', 'ok', 'Validé'],
-  ['Espacements mobiles', 'La semaine dernière', 'wait', 'En cours'],
+  ['ds.activity.palette', 'ds.activity.paletteWhen', 'ok', 'ds.activity.approved'],
+  ['ds.activity.contrast', 'ds.activity.contrastWhen', 'alert', 'ds.activity.review'],
+  ['ds.activity.heading', 'ds.activity.headingWhen', 'ok', 'ds.activity.approved'],
+  ['ds.activity.spacing', 'ds.activity.spacingWhen', 'wait', 'ds.activity.progress'],
 ] as const;
 
 function DashboardScreen({ set }: { set: TokenSet }) {
   return (
     <DSScope set={set} className="ds-screen">
-      <DemoTop current="Accueil" />
+      <DemoTop current="accueil" />
       <main>
         <div className="ds-head">
           <div className="ds-intro">
-            <p className="ds-kicker">Tableau de bord</p>
-            <h1>Bonjour Camille</h1>
+            <p className="ds-kicker">{t('ds.dash.kicker')}</p>
+            <h1>{t('ds.dash.title')}</h1>
           </div>
-          <Button>Nouvelle tâche</Button>
+          <Button>{t('ds.dash.newTask')}</Button>
         </div>
         <div className="ds-stats">
           {[
-            ['Projets actifs', '12', '+2 ce mois-ci'],
-            ['Tâches en retard', '3', 'Dont 1 urgente'],
-            ['Satisfaction', '94 %', 'Sur 128 avis'],
+            [t('ds.dash.projects'), '12', t('ds.dash.projectsNote')],
+            [t('ds.dash.late'), '3', t('ds.dash.lateNote')],
+            [t('ds.dash.satisfaction'), t('ds.dash.satisfactionValue'), t('ds.dash.satisfactionNote')],
           ].map(([label, value, note]) => (
             <article key={label} className="ds-card ds-stat">
               <p className="ds-kicker">{label}</p>
@@ -315,28 +324,28 @@ function DashboardScreen({ set }: { set: TokenSet }) {
             </article>
           ))}
         </div>
-        <section className="ds-card ds-list" aria-label="Activité récente">
+        <section className="ds-card ds-list" aria-label={t('ds.dash.recent')}>
           <div className="ds-head">
-            <h3>Activité récente</h3>
-            <Button variant="ghost">Tout voir</Button>
+            <h3>{t('ds.dash.recent')}</h3>
+            <Button variant="ghost">{t('ds.dash.viewAll')}</Button>
           </div>
           <ul>
             {activity.map(([title, when, tone, status]) => (
               <li key={title}>
                 <span>
-                  <strong>{title}</strong>
-                  <small>{when}</small>
+                  <strong>{t(title)}</strong>
+                  <small>{t(when)}</small>
                 </span>
-                <span className={`ds-badge ${tone}`}>{status}</span>
+                <span className={`ds-badge ${tone}`}>{t(status)}</span>
               </li>
             ))}
           </ul>
         </section>
         <div className="ds-banner">
           <p>
-            <strong>Une alerte demande votre attention.</strong> Le contraste du bouton secondaire est sous 4,5:1.
+            <strong>{t('ds.dash.alertTitle')}</strong> {t('ds.dash.alertText')}
           </p>
-          <Button variant="secondary">Corriger</Button>
+          <Button variant="secondary">{t('ds.dash.fix')}</Button>
         </div>
       </main>
     </DSScope>
@@ -348,12 +357,12 @@ function FormScreen({ set }: { set: TokenSet }) {
   const [sent, setSent] = useState(false);
   return (
     <DSScope set={set} className="ds-screen">
-      <DemoTop current="Profil" />
+      <DemoTop current="profil" />
       <main>
         <div className="ds-intro">
-          <p className="ds-kicker">Inscription · étape 2 sur 3</p>
-          <h1>Votre espace</h1>
-          <p className="ds-lead">Quelques informations pour préparer votre compte.</p>
+          <p className="ds-kicker">{t('ds.form.kicker')}</p>
+          <h1>{t('ds.form.title')}</h1>
+          <p className="ds-lead">{t('ds.form.lead')}</p>
         </div>
         <div className="ds-progress" aria-hidden="true">
           <span className="done" />
@@ -368,16 +377,16 @@ function FormScreen({ set }: { set: TokenSet }) {
           }}
         >
           <div className="ds-fields">
-            <Input label="Prénom" placeholder="Camille" />
-            <Input label="Nom" placeholder="Martin" />
+            <Input label={t('ds.form.firstName')} placeholder={t('ds.demo.firstName')} />
+            <Input label={t('ds.form.lastName')} placeholder={t('ds.demo.lastName')} />
           </div>
-          <Input label="Adresse e-mail" type="email" placeholder="camille@" error="Ajouter une adresse complète." />
+          <Input label={t('ds.form.email')} type="email" placeholder={t('ds.demo.emailPlaceholder')} error={t('ds.form.emailError')} />
           <fieldset className="ds-choices">
-            <legend>Formule</legend>
+            <legend>{t('ds.form.plan')}</legend>
             {[
-              ['solo', 'Solo', 'Un projet, gratuit'],
-              ['pro', 'Pro', 'Projets illimités'],
-              ['team', 'Équipe', 'Jusqu’à 10 personnes'],
+              ['solo', 'Solo', t('ds.form.solo')],
+              ['pro', 'Pro', t('ds.form.pro')],
+              ['team', t('ds.form.team'), t('ds.form.teamDetail')],
             ].map(([id, name, detail]) => (
               <label key={id} className={plan === id ? 'is-selected' : ''}>
                 <input type="radio" name="plan" value={id} checked={plan === id} onChange={() => setPlan(id)} />
@@ -387,11 +396,11 @@ function FormScreen({ set }: { set: TokenSet }) {
             ))}
           </fieldset>
           <label className="ds-check">
-            <input type="checkbox" defaultChecked /> Recevoir les nouveautés une fois par mois
+            <input type="checkbox" defaultChecked /> {t('ds.form.news')}
           </label>
           <div className="ds-row">
-            <Button variant="secondary">Retour</Button>
-            <Button>{sent ? 'Enregistré ✓' : 'Continuer'}</Button>
+            <Button variant="secondary">{t('ds.form.back')}</Button>
+            <Button>{sent ? t('ds.demo.saved') : t('ds.form.continue')}</Button>
           </div>
         </form>
       </main>
@@ -402,31 +411,23 @@ function FormScreen({ set }: { set: TokenSet }) {
 function ArticleScreen({ set }: { set: TokenSet }) {
   return (
     <DSScope set={set} className="ds-screen">
-      <DemoTop current="Suivi" />
+      <DemoTop current="suivi" />
       <main className="ds-article">
-        <p className="ds-kicker">Journal · 6 min de lecture</p>
-        <h1>Construire un design system qui dure</h1>
-        <p className="ds-lead">
-          Deux couches de tokens, des règles vérifiées à chaque essai, et des versions qu’on peut comparer.
-        </p>
+        <p className="ds-kicker">{t('ds.article.kicker')}</p>
+        <h1>{t('ds.article.title')}</h1>
+        <p className="ds-lead">{t('ds.article.lead')}</p>
         <div className="ds-cover" aria-hidden="true" />
-        <p>
-          Les primitives décrivent ce qui existe : une gamme de couleurs, une échelle d’espacements. Les tokens
-          sémantiques disent à quoi elles servent : le fond d’une carte, le texte d’un bouton.
-        </p>
-        <h3>Nommer par l’usage</h3>
-        <p>Un token nommé par l’usage survit à un changement de marque. On change la valeur, pas les écrans.</p>
-        <blockquote>« Le DS n’est pas une palette, c’est un ensemble de décisions. »</blockquote>
-        <p>
-          Chaque version acceptée devient une référence : on la transfère dans Figma, et le code la reçoit par une
-          pull request.
-        </p>
+        <p>{t('ds.article.p1')}</p>
+        <h3>{t('ds.article.h3')}</h3>
+        <p>{t('ds.article.p2')}</p>
+        <blockquote>{t('ds.article.quote')}</blockquote>
+        <p>{t('ds.article.p3')}</p>
         <aside className="ds-cta">
           <div>
-            <strong>Prêt à essayer ?</strong>
-            <p>Changer une couleur dans l’atelier et regarder cette page suivre.</p>
+            <strong>{t('ds.article.ctaTitle')}</strong>
+            <p>{t('ds.article.ctaText')}</p>
           </div>
-          <Button variant="secondary">Commencer</Button>
+          <Button variant="secondary">{t('ds.article.ctaButton')}</Button>
         </aside>
       </main>
     </DSScope>
@@ -472,5 +473,5 @@ export function PreviewPage() {
   }, []);
   const param = new URLSearchParams(location.search).get('screen');
   const Shown = screenOf[isScreen(param) ? param : 'ds'];
-  return set ? <Shown set={set} /> : <p>Chargement de l’aperçu…</p>;
+  return set ? <Shown set={set} /> : <p>{t('ds.loading')}</p>;
 }

@@ -2,6 +2,7 @@ import type { Change, Proposal, State, TokenSet } from '../shared/model.js';
 import type { Config } from '../shared/project.js';
 import type { ExtractProposal, SiteInventory } from '../shared/extract.js';
 import type { RepoReport } from '../shared/repo-propose.js';
+import { t, type Lang } from '../shared/i18n.js';
 export interface Bootstrap {
   csrf: string;
   figma: { label: string; connected: boolean };
@@ -116,6 +117,16 @@ export interface VersionSummary {
   file: string;
   findings: number;
 }
+// Erreur rendue par le serveur local : `code` stable (`StudioError` du
+// serveur), à lire à la place du message, qui change de langue.
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
 let csrf = '';
 // Projet ouvert : envoyé à chaque requête, le serveur sert le projet par défaut sinon.
 let project = '';
@@ -140,22 +151,20 @@ export async function request<T>(
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new Error(
-      'Serveur local inaccessible. Relancer DS-Studio. Votre dernière validation reste sur disque.',
-    );
+    throw new Error(t('api.unreachable'));
   }
   const result = await response.json();
   if (
     response.status === 403 &&
     body !== undefined &&
     retrySession &&
-    result.error?.startsWith('Validation de session manquante')
+    result.code === 'session'
   ) {
     await bootstrap();
     return request<T>(url, body, false);
   }
   if (!response.ok)
-    throw new Error(result.error ?? 'Le serveur ne répond pas.');
+    throw new ApiError(result.error ?? t('api.noResponse'), typeof result.code === 'string' ? result.code : undefined);
   return result;
 }
 export async function bootstrap() {
@@ -164,6 +173,7 @@ export async function bootstrap() {
   return b;
 }
 export const getSettings = () => request<Settings>('settings');
+export const setLanguage = (lang: Lang) => request<{ lang: Lang }>('lang', { lang });
 export const desktopAction = (action: DesktopAction) => request<{ ok: true }>('desktop', { action });
 export const getState = () => request<State>('state');
 export const getConfig = () => request<Config>('config');

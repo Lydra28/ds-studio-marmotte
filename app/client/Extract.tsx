@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { applyChanges, type Change, type TokenSet } from '../shared/model.js';
 import { proposeFromInventory, type PageInventory } from '../shared/extract.js';
 import { extractSite, type ExtractResult } from './api.js';
+import { t, tn } from '../shared/i18n.js';
 
 // Panneau « Extraction » (lot 5) : styles lus sur le site par le Chromium du
 // poste, inventaire lisible puis propositions. Rien n'est écrit : « Mettre en
 // brouillon » rejoint la boucle habituelle (écarts, diff, validation).
 type Phase = { status: 'loading' } | { status: 'error'; message: string } | { status: 'done'; result: ExtractResult };
 
-const percent = (n: number) => `${Math.round(n * 100)} %`;
+const percent = (n: number) => t('extract.percent', { n: Math.round(n * 100) });
 const host = (url: string) => {
   try {
     return new URL(url).hostname;
@@ -23,7 +24,19 @@ function colourShares(page: PageInventory, keep: Set<string>) {
   // Surfaces peintes : fonds (dégradés compris) et formes SVG (logos, pictos).
   const area = page.colors.reduce((n, c) => n + c.area + c.graphic, 0) || 1;
   const role = (c: PageInventory['colors'][number]) =>
-    c.canvas ? 'fond' : c.button ? 'boutons' : c.interactive ? 'liens' : c.graphic > c.area ? 'logo, pictos' : c.text > 0 ? 'texte' : c.border ? 'bordure' : '';
+    c.canvas
+      ? t('extract.role.canvas')
+      : c.button
+        ? t('extract.role.button')
+        : c.interactive
+          ? t('extract.role.link')
+          : c.graphic > c.area
+            ? t('extract.role.graphic')
+            : c.text > 0
+              ? t('extract.role.text')
+              : c.border
+                ? t('extract.role.border')
+                : '';
   return page.colors
     .map((c) => ({ hex: c.hex, share: (c.text / text + (c.area + c.graphic) / area) / 2, role: role(c) }))
     .filter((c) => c.share >= 0.005 || keep.has(c.hex))
@@ -43,7 +56,8 @@ function bySize(page: PageInventory) {
 }
 function families(page: PageInventory) {
   const m = new Map<string, number>();
-  for (const t of page.texts) m.set(t.family || 'non lue', (m.get(t.family || 'non lue') ?? 0) + t.chars);
+  const unread = t('extract.fontUnread');
+  for (const text of page.texts) m.set(text.family || unread, (m.get(text.family || unread) ?? 0) + text.chars);
   const total = [...m.values()].reduce((n, v) => n + v, 0) || 1;
   return [...m]
     .sort((a, b) => b[1] - a[1])
@@ -55,8 +69,8 @@ const values = (list: { value: number; count: number }[], full = false) =>
   [...list]
     .sort((a, b) => b.count - a.count)
     .slice(0, 8)
-    .map((v) => (full && v.value === 999 ? 'plein' : `${v.value} px`))
-    .join(' · ') || 'aucun';
+    .map((v) => (full && v.value === 999 ? t('extract.full') : `${v.value} px`))
+    .join(' · ') || t('extract.none');
 const label = (c: Change) =>
   !('op' in c) ? `${c.key} (${c.mode}) → ${c.value}` : c.op === 'add' ? `+ ${c.key}` : c.op === 'remove' ? `− ${c.key}` : c.name;
 
@@ -92,28 +106,25 @@ export default function ExtractPanel({
   }, [url, attempt]);
 
   return (
-    <section className="extract" aria-label="Extraction du site">
+    <section className="extract" aria-label={t('extract.region')}>
       <div className="extract-head">
         <div>
-          <h2>Styles lus sur {host(url)}</h2>
-          <p className="hint">
-            Lecture faite sur cet ordinateur, à 1280 et 390 px de large. Inventaire d’usage : les noms et les modes du design system
-            d’origine ne sont pas lisibles depuis la page.
-          </p>
+          <h2>{t('extract.title', { host: host(url) })}</h2>
+          <p className="hint">{t('extract.hint')}</p>
         </div>
-        <button onClick={onClose} aria-label="Fermer l’extraction">
-          Fermer
+        <button onClick={onClose} aria-label={t('extract.closeLabel')}>
+          {t('extract.close')}
         </button>
       </div>
       {phase.status === 'loading' && (
         <p className="extract-wait" role="status">
-          Lecture du site… deux largeurs, 20 à 45 s.
+          {t('extract.wait')}
         </p>
       )}
       {phase.status === 'error' && (
         <div className="extract-error">
           <p role="alert">{phase.message}</p>
-          <button onClick={() => setAttempt((n) => n + 1)}>Réessayer</button>
+          <button onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button>
         </div>
       )}
       {phase.status === 'done' && <Result result={phase.result} set={set} onDraft={onDraft} />}
@@ -146,10 +157,12 @@ function Result({ result, set, onDraft }: { result: ExtractResult; set: TokenSet
   }, [set, changes]);
   return (
     <>
-      <div className="extract-brand" role="group" aria-label="Marque proposée">
-        <h3>Marque {report.brand ? <code>{report.brand}</code> : 'non trouvée'}</h3>
+      <div className="extract-brand" role="group" aria-label={t('extract.brandGroup')}>
+        <h3>
+          {t('extract.brandTitle')} {report.brand ? <code>{report.brand}</code> : t('extract.brandNotFound')}
+        </h3>
         {ramp.length > 0 && (
-          <ul className="extract-ramp" aria-label="Gamme de marque proposée">
+          <ul className="extract-ramp" aria-label={t('extract.rampLabel')}>
             {ramp.map((s) => (
               <li key={s.step}>
                 <span className="chip" style={{ background: s.hex }} aria-hidden="true" />
@@ -160,7 +173,7 @@ function Result({ result, set, onDraft }: { result: ExtractResult; set: TokenSet
         )}
         {report.candidates.length > 1 && (
           <>
-            <p className="hint">Pas la bonne teinte ? Choisir la marque parmi celles du site :</p>
+            <p className="hint">{t('extract.pickHint')}</p>
             <div className="extract-picks">
               {report.candidates.map((c) => (
                 <button
@@ -168,7 +181,7 @@ function Result({ result, set, onDraft }: { result: ExtractResult; set: TokenSet
                   aria-pressed={c.hex === report.brand}
                   disabled={!set}
                   onClick={() => setBrand(c.hex)}
-                  title={`Poids dans la page : ${percent(c.share)}`}
+                  title={t('extract.weight', { share: percent(c.share) })}
                 >
                   <span className="chip" style={{ background: c.hex }} aria-hidden="true" />
                   <code>{c.hex}</code>
@@ -180,32 +193,33 @@ function Result({ result, set, onDraft }: { result: ExtractResult; set: TokenSet
       </div>
       <div className="extract-grid">
         <div>
-          <h3>Couleurs</h3>
-          <ul className="extract-colours" aria-label="Couleurs du site">
+          <h3>{t('extract.colors')}</h3>
+          <ul className="extract-colours" aria-label={t('extract.colorsLabel')}>
             {colourShares(desktop, new Set(report.candidates.map((c) => c.hex))).map((c) => (
               <li key={c.hex} title={c.role}>
                 <span className="chip" style={{ background: c.hex }} aria-hidden="true" />
                 <code>{c.hex}</code> {percent(c.share)}
-                {c.hex === report.brand && <strong> marque</strong>}
+                {c.hex === report.brand && <strong> {t('extract.tag.brand')}</strong>}
+                {/* « danger » : même mot en français et en anglais. */}
                 {c.hex === report.danger && <strong> danger</strong>}
-                {c.hex === report.accent && <strong> seconde teinte</strong>}
+                {c.hex === report.accent && <strong> {t('extract.tag.accent')}</strong>}
               </li>
             ))}
           </ul>
         </div>
         <dl>
-          <dt>Polices</dt>
-          <dd>{families(desktop) || 'aucune lue'}</dd>
-          <dt>Tailles (1280 px)</dt>
-          <dd>{bySize(desktop) || 'aucune'}</dd>
-          <dt>Tailles (390 px)</dt>
-          <dd>{bySize(mobile) || 'aucune'}</dd>
-          <dt>Espacements</dt>
+          <dt>{t('extract.fonts')}</dt>
+          <dd>{families(desktop) || t('extract.noneRead')}</dd>
+          <dt>{t('extract.sizesDesktop')}</dt>
+          <dd>{bySize(desktop) || t('extract.noneF')}</dd>
+          <dt>{t('extract.sizesMobile')}</dt>
+          <dd>{bySize(mobile) || t('extract.noneF')}</dd>
+          <dt>{t('extract.spacing')}</dt>
           <dd>{values(desktop.spacings)}</dd>
-          <dt>Rayons</dt>
+          <dt>{t('extract.radii')}</dt>
           <dd>{values(desktop.radii, true)}</dd>
-          <dt>Ombres</dt>
-          <dd>{desktop.shadows.length ? `${desktop.shadows.length} relevée(s), non tokenisées` : 'aucune'}</dd>
+          <dt>{t('extract.shadows')}</dt>
+          <dd>{desktop.shadows.length ? tn('extract.shadowsFound', desktop.shadows.length) : t('extract.noneF')}</dd>
         </dl>
       </div>
       <ul className="extract-notes">
@@ -214,7 +228,7 @@ function Result({ result, set, onDraft }: { result: ExtractResult; set: TokenSet
         ))}
       </ul>
       <details className="extract-changes">
-        <summary>{changes.length} changement(s) proposé(s) sur le jeu du projet</summary>
+        <summary>{tn('extract.changes', changes.length)}</summary>
         <ul>
           {changes.map((c, i) => (
             <li key={i}>
@@ -225,7 +239,7 @@ function Result({ result, set, onDraft }: { result: ExtractResult; set: TokenSet
       </details>
       {rejected.length > 0 && (
         <details className="extract-changes">
-          <summary>{rejected.length} proposition(s) écartée(s)</summary>
+          <summary>{tn('extract.rejected', rejected.length)}</summary>
           <ul>
             {rejected.map((r) => (
               <li key={r}>{r}</li>
@@ -235,7 +249,7 @@ function Result({ result, set, onDraft }: { result: ExtractResult; set: TokenSet
       )}
       <div className="form-actions">
         <button className="primary" disabled={changes.length === 0} onClick={() => onDraft(changes)}>
-          Mettre en brouillon
+          {t('extract.toDraft')}
         </button>
       </div>
     </>

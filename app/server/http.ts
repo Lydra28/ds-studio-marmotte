@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { proposeSchema } from '../shared/model.js';
+import { TokenSetError, proposeSchema } from '../shared/model.js';
 import { Store, StudioError } from './store.js';
 import { ProjectStore } from './project.js';
 import { projectSchema, type Config } from '../shared/project.js';
@@ -23,7 +23,11 @@ import { figmaStatus } from '../../connectors/figma/contract.js';
 import { inDesktop, requestDesktop, updateState } from './desktop.js';
 import type { AccountClient, AccountStatus } from './account.js';
 import type { GithubAuth } from './github-auth.js';
+import type { LangStore } from './lang.js';
+import { LANGS, t } from '../shared/i18n.js';
 import type { RecordInfo } from '../../scripts/runtime.mjs';
+
+const langSchema = z.object({ lang: z.enum(LANGS) }).strict();
 
 // Vue Réglages : ce que l'app sait d'elle-même, sans jamais une valeur de secret.
 export interface SettingsInfo {
@@ -58,7 +62,8 @@ const repoActionSchema = z
     subdir: z.string().trim().max(200).optional(),
   })
   .strict();
-const NO_ACCOUNT: AccountStatus = {
+// Message posé à la réponse (langue de l'interface), jamais au chargement.
+const NO_ACCOUNT: Omit<AccountStatus, 'message'> = {
   status: 'none',
   link: null,
   online: true,
@@ -71,7 +76,6 @@ const NO_ACCOUNT: AccountStatus = {
   license: null,
   usage: null,
   catalog: null,
-  message: 'Compte indisponible dans cette instance.',
 };
 
 export async function createStudioServer(
@@ -92,6 +96,8 @@ export async function createStudioServer(
     extract?: ReadSite;
     // Connexion GitHub de l'app (plan GitHub, G1) ; absente : section GitHub indisponible.
     githubAuth?: GithubAuth;
+    // Langue de l'interface (version anglaise) ; absente : français, non modifiable.
+    lang?: LangStore;
   } & (
     | { registry: Registry }
     | { store: Store; projectDir: string; config: Config }
@@ -136,7 +142,7 @@ export async function createStudioServer(
       let result;
       if (config.github.source === 'repo') {
         const plan = await readPlan(dataDir);
-        if (!plan) throw new StudioError('Lire le dépôt (bouton GitHub) avant de publier : aucun plan de remplacement à jour.', 409);
+        if (!plan) throw new StudioError(t('server.http.readRepoFirst'), 409);
         const auth = options.githubAuth;
         const target = config.github;
         // Versions acceptées depuis la lecture (celle-ci comprise) : une clé
@@ -146,7 +152,7 @@ export async function createStudioServer(
           if (s.acceptedAt >= plan.date) since.push({ acceptedAt: s.acceptedAt, set: (await readVersion(projectDir, s.revision)).set });
         plan.proposed = stillProposed(plan.proposed, plan.date, since);
         result = await publishRepoVersion(access, target, version, plan, async (sha) => {
-          if (!auth) throw new StudioError('GitHub indisponible dans cette instance.', 409);
+          if (!auth) throw new StudioError(t('server.http.githubUnavailable'), 409);
           return new Map((await readRepoFiles(auth, target.repo, sha, target.subdir)).map((f) => [f.path, f.text]));
         });
       } else result = await publishVersion(access, config.github, version);
@@ -196,15 +202,15 @@ export async function createStudioServer(
       const pluginRoute = pluginUrl.pathname.startsWith('/api/plugin/');
       if (req.headers.host !== `127.0.0.1:${port}` && !(pluginRoute && req.headers.host === `localhost:${port}`))
         throw new StudioError(
-          'Hôte refusé : utiliser l’adresse 127.0.0.1 affichée au démarrage.',
+          t('server.http.hostRefused'),
           403,
         );
       if (pluginRoute)
         return await handlePlugin(req, res, pluginUrl, { registry, code: options.pluginCode ?? null, send });
       if (req.headers.origin && req.headers.origin !== origin)
-        throw new StudioError('Origine non autorisée.', 403);
+        throw new StudioError(t('server.http.originRefused'), 403);
       if (req.headers['sec-fetch-site'] === 'cross-site')
-        throw new StudioError('Requête externe refusée.', 403);
+        throw new StudioError(t('server.http.crossSite'), 403);
       const url = new URL(req.url ?? '/', origin);
       if (url.pathname.startsWith('/_studio/')) {
         const control = options.control;
@@ -212,7 +218,7 @@ export async function createStudioServer(
           !control ||
           req.headers['x-studio-control'] !== control.record.token
         )
-          throw new StudioError('Contrôle privé refusé.', 403);
+          throw new StudioError(t('server.http.controlRefused'), 403);
         const { token: _token, ...identity } = control.record;
         if (url.pathname === '/_studio/health' && req.method === 'GET')
           return send(200, identity);
@@ -221,7 +227,7 @@ export async function createStudioServer(
           setImmediate(control.stop);
           return;
         }
-        throw new StudioError('Route inconnue.', 404);
+        throw new StudioError(t('server.http.unknownRoute'), 404);
       }
       if (url.pathname.startsWith('/api/')) {
         // Projet visé : en-tête X-DS-Project (ou ?project= pour une image), sinon le projet par défaut.
@@ -240,11 +246,12 @@ export async function createStudioServer(
               desktop: inDesktop,
             });
           if (url.pathname === '/api/projects') return send(200, await registry.list());
-          if (url.pathname === '/api/account') return send(200, options.account?.status() ?? NO_ACCOUNT);
+          if (url.pathname === '/api/account') return send(200, options.account?.status() ?? { ...NO_ACCOUNT, message: t('server.http.accountUnavailable') });
           if (url.pathname === '/api/github') {
-            if (!options.githubAuth) throw new StudioError('GitHub indisponible dans cette instance.', 409);
+            if (!options.githubAuth) throw new StudioError(t('server.http.githubUnavailable'), 409);
             return send(200, options.githubAuth.status());
           }
+          if (url.pathname === '/api/lang') return send(200, { lang: options.lang?.get() ?? 'fr' });
           if (url.pathname === '/api/settings')
             return send(200, {
               desktop: inDesktop,
@@ -295,17 +302,18 @@ export async function createStudioServer(
           if (url.pathname === '/api/state') return send(200, store.snapshot());
           if (url.pathname === '/api/export')
             return send(200, store.snapshot().set);
-          throw new StudioError('Route inconnue.', 404);
+          throw new StudioError(t('server.http.unknownRoute'), 404);
         }
         if (req.method !== 'POST')
-          throw new StudioError('Méthode non autorisée.', 405);
+          throw new StudioError(t('server.http.methodNotAllowed'), 405);
         if (req.headers['x-ds-studio'] !== csrf)
           throw new StudioError(
-            'Validation de session manquante : recharger la page.',
+            t('server.http.sessionMissing'),
             403,
+            'session',
           );
         if (!req.headers['content-type']?.startsWith('application/json'))
-          throw new StudioError('JSON requis.', 415);
+          throw new StudioError(t('server.http.jsonRequired'), 415);
         const chunks: Buffer[] = [];
         let size = 0;
         for await (const chunk of req) {
@@ -313,7 +321,7 @@ export async function createStudioServer(
           const max =
             url.pathname === '/api/wall/image' ? 5_200_000 : url.pathname === '/api/proposals' ? 512_000 : 128_000;
           if (size > max)
-            throw new StudioError('Requête trop volumineuse.', 413);
+            throw new StudioError(t('server.http.tooLarge'), 413);
           chunks.push(chunk);
         }
         const raw = Buffer.concat(chunks).toString('utf8');
@@ -321,7 +329,12 @@ export async function createStudioServer(
         try {
           body = JSON.parse(raw);
         } catch {
-          throw new StudioError('JSON invalide.');
+          throw new StudioError(t('server.http.jsonInvalid'));
+        }
+        if (url.pathname === '/api/lang') {
+          if (!options.lang) throw new StudioError(t('server.http.langLocked'), 409);
+          await options.lang.set(langSchema.parse(body).lang);
+          return send(200, { lang: options.lang.get() });
         }
         if (url.pathname === '/api/projects') {
           const p = newProjectSchema.parse(body);
@@ -330,24 +343,24 @@ export async function createStudioServer(
         }
         if (url.pathname === '/api/desktop') {
           // Réglages : l'app Electron exécute (dialogue de dossier, mise à jour) ; hors de l'app, rien.
-          if (!inDesktop) throw new StudioError('Disponible dans l’app DS-Studio installée seulement.', 409);
+          if (!inDesktop) throw new StudioError(t('server.http.desktopOnly'), 409);
           requestDesktop(desktopActionSchema.parse(body).action);
           return send(200, { ok: true });
         }
         if (url.pathname === '/api/account') {
           const a = options.account;
-          if (!a) throw new StudioError('Compte indisponible dans cette instance.', 409);
+          if (!a) throw new StudioError(t('server.http.accountUnavailable'), 409);
           const b = accountSchema.parse(body);
-          const need = (value: string | undefined, what: string) => {
-            if (!value) throw new StudioError(`${what} manquant.`);
+          const need = (value: string | undefined, missing: 'server.http.missingEmail' | 'server.http.missingPassword' | 'server.http.missingCode') => {
+            if (!value) throw new StudioError(t(missing));
             return value;
           };
           let message: string | null = null;
           let url: string | null = null;
-          if (b.action === 'signup') message = await a.signup(need(b.email, 'Adresse'), need(b.password, 'Mot de passe'));
-          else if (b.action === 'login') await a.login(need(b.email, 'Adresse'), need(b.password, 'Mot de passe'));
-          else if (b.action === 'forgot') message = await a.forgot(need(b.email, 'Adresse'));
-          else if (b.action === 'reset') message = await a.reset(need(b.code, 'Code'), need(b.password, 'Mot de passe'));
+          if (b.action === 'signup') message = await a.signup(need(b.email, 'server.http.missingEmail'), need(b.password, 'server.http.missingPassword'));
+          else if (b.action === 'login') await a.login(need(b.email, 'server.http.missingEmail'), need(b.password, 'server.http.missingPassword'));
+          else if (b.action === 'forgot') message = await a.forgot(need(b.email, 'server.http.missingEmail'));
+          else if (b.action === 'reset') message = await a.reset(need(b.code, 'server.http.missingCode'), need(b.password, 'server.http.missingPassword'));
           else if (b.action === 'logout') await a.logout();
           else if (b.action === 'checkout') url = (await a.checkout(b.kind ?? 'credits', b.pack)).url;
           else if (b.action === 'portal') url = (await a.portal()).url;
@@ -359,7 +372,7 @@ export async function createStudioServer(
         }
         if (url.pathname === '/api/github') {
           const g = options.githubAuth;
-          if (!g) throw new StudioError('GitHub indisponible dans cette instance.', 409);
+          if (!g) throw new StudioError(t('server.http.githubUnavailable'), 409);
           const { action } = githubActionSchema.parse(body);
           if (action === 'repos') return send(200, { ok: true, repos: await g.repos(), github: g.status() });
           if (action === 'start') await g.start();
@@ -418,16 +431,16 @@ export async function createStudioServer(
           // G3 : archive lue en mémoire, proposition sur le jeu enregistré et
           // plan de remplacement écrits ; le client met en brouillon.
           const g = options.githubAuth;
-          if (!g) throw new StudioError('GitHub indisponible dans cette instance.', 409);
+          if (!g) throw new StudioError(t('server.http.githubUnavailable'), 409);
           const b = repoActionSchema.parse(body);
           await g.token();
           let current = config;
           if (b.action === 'attach') {
-            if (!b.repo) throw new StudioError('Dépôt manquant : propriétaire/dépôt.');
+            if (!b.repo) throw new StudioError(t('server.http.repoMissing'));
             const subdir = cleanSubdir(b.subdir);
             current = await registry.updateConfig(typeof header === 'string' ? header : undefined, (c) => withRepo(c, b.repo!, b.base ?? '', subdir));
           }
-          if (!current.github) throw new StudioError('Ce projet n’a pas de dépôt : le rattacher d’abord.', 409);
+          if (!current.github) throw new StudioError(t('server.http.noRepo'), 409);
           const snapshot = store.snapshot();
           const mode = b.mode === 'create' && snapshot.revision === 0 ? 'create' : 'attach';
           return send(200, { config: current, mode, ...(await readProjectRepo(g, store.directory, current.github, snapshot.set, mode)) });
@@ -435,13 +448,13 @@ export async function createStudioServer(
         if (url.pathname === '/api/repo/agent/preview') {
           // G6, écran de consentement : extraits exacts qui partiraient, rien n'est envoyé.
           const g = options.githubAuth;
-          if (!g) throw new StudioError('GitHub indisponible dans cette instance.', 409);
+          if (!g) throw new StudioError(t('server.http.githubUnavailable'), 409);
           await g.token();
           if (!assistant.status.enabled && assistant.status.reason === 'account')
-            throw new StudioError('Connecter votre compte DS-Studio (Réglages) pour demander à l’agent.', 503);
+            throw new StudioError(t('server.http.agentSignin'), 503);
           const plan = await readPlan(store.directory);
           if (!plan || !config.github || plan.repo !== config.github.repo)
-            throw new StudioError('Relire le dépôt avant de demander à l’agent.', 409);
+            throw new StudioError(t('server.http.agentReadFirst'), 409);
           // Branche lue (le commit du plan n'est qu'un préfixe) : ligne changée depuis, sans la valeur → jamais envoyée.
           const files = new Map((await readRepoFiles(g, plan.repo, plan.ref, plan.subdir)).map((f) => [f.path, f.text]));
           return send(200, repoAgent.preview(store.directory, plan, files));
@@ -450,7 +463,7 @@ export async function createStudioServer(
           // G6 : envoi confirmé de l'aperçu montré, une seule fois ; sortie en brouillon côté client.
           const { nonce } = z.object({ nonce: z.string().min(16).max(64) }).strict().parse(body);
           // Réservé à Pro comme l'aperçu (abonnement résilié entre les deux : refusé).
-          if (!options.githubAuth?.status().pro) throw new StudioError('Agent du dépôt réservé à DS-Studio Pro.', 402);
+          if (!options.githubAuth?.status().pro) throw new StudioError(t('server.http.agentPro'), 402);
           return send(200, await repoAgent.send(store.directory, nonce, store.snapshot().set, (b) => assistant.relay(b)));
         }
         if (url.pathname === '/api/proposals') {
@@ -496,13 +509,13 @@ export async function createStudioServer(
         }
         if (url.pathname === '/api/github/publish') {
           const b = z.object({ revision: z.number().int().nonnegative() }).strict().parse(body);
-          if (!config.github) throw new StudioError('Ce projet n’a pas de dépôt GitHub configuré.', 409);
+          if (!config.github) throw new StudioError(t('server.http.noGithubRepo'), 409);
           return send(200, await publish(projectDir, store.directory, config, b.revision));
         }
-        throw new StudioError('Route inconnue.', 404);
+        throw new StudioError(t('server.http.unknownRoute'), 404);
       }
       if (req.method !== 'GET' && req.method !== 'HEAD')
-        throw new StudioError('Méthode non autorisée.', 405);
+        throw new StudioError(t('server.http.methodNotAllowed'), 405);
       if (vite) {
         const allowed = [
           '/app/client/',
@@ -516,19 +529,19 @@ export async function createStudioServer(
           url.pathname !== '/index.html' &&
           !allowed.some((prefix) => url.pathname.startsWith(prefix))
         )
-          throw new StudioError('Source privée non distribuée.', 403);
+          throw new StudioError(t('server.http.privateSource'), 403);
         vite.middlewares(req, res);
         return;
       }
       const pathname = decodeURIComponent(url.pathname);
       if (pathname.includes('..') || pathname.includes('\\'))
-        throw new StudioError('Chemin refusé.', 403);
+        throw new StudioError(t('server.http.pathRefused'), 403);
       let file: string;
       if (pathname.startsWith('/assets/'))
         file = path.join(root, 'dist', pathname);
       else if (pathname === '/' || pathname === '/index.html')
         file = path.join(root, 'dist', 'index.html');
-      else throw new StudioError('Fichier introuvable.', 404);
+      else throw new StudioError(t('server.http.fileNotFound'), 404);
       const data = await fs.readFile(file);
       const ext = path.extname(file);
       res.setHeader(
@@ -547,17 +560,15 @@ export async function createStudioServer(
     } catch (error) {
       if (error instanceof z.ZodError)
         return send(400, {
-          error:
-            'Données invalides : ' +
-            error.issues
-              .map((i) => `${i.path.join('.')}: ${i.message}`)
-              .join('; '),
+          error: t('server.http.invalidData', {
+            issues: error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+          }),
         });
       if (error instanceof StudioError)
-        return send(error.status, { error: error.message });
+        return send(error.status, { error: error.message, ...(error.code ? { code: error.code } : {}) });
       if ((error as NodeJS.ErrnoException).code === 'ENOENT')
         return send(404, {
-          error: 'Fichier introuvable : exécuter npm run build avant npm start.',
+          error: t('server.http.buildMissing'),
         });
       return send(500, { error: urlSafeMessage(error) });
     }
@@ -589,10 +600,7 @@ export async function createStudioServer(
 }
 function urlSafeMessage(error: unknown) {
   // Seuls les messages métier connus remontent, jamais de stack.
-  const message = (error as Error).message ?? '';
-  if (
-    /^(Token inconnu|Token déjà existant|Token utilisé|Composant inconnu|Mode inconnu|Un token ne peut|Alias circulaire)/.test(message)
-  )
-    return message;
-  return 'Opération impossible. Aucune validation automatique : vérifier les données et relancer si nécessaire.';
+  // Messages du jeu de tokens (model.ts), reconnus à leur classe, jamais au texte.
+  if (error instanceof TokenSetError) return error.message;
+  return t('server.http.failed');
 }

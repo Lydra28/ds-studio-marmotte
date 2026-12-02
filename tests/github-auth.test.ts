@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { GithubAuth, PRO_ONLY } from '../app/server/github-auth.js';
+import { GithubAuth, proOnly } from '../app/server/github-auth.js';
 
 // Connexion GitHub (plan GitHub, G1) : device flow d'une GitHub App contre un
 // faux GitHub, aucun réseau. Jamais de secret envoyé, jamais de jeton rendu.
@@ -101,7 +101,7 @@ test('github : réservé à Pro, connexion refusée sans palier Pro', async () =
   const s = await setup(false);
   try {
     assert.equal(s.auth.status().pro, false);
-    await assert.rejects(s.auth.start(), (e: Error & { status?: number }) => e.message === PRO_ONLY && e.status === 402);
+    await assert.rejects(s.auth.start(), (e: Error & { status?: number }) => e.message === proOnly() && e.status === 402);
     assert.equal(s.gh.calls.length, 0, 'aucun appel à GitHub sans Pro');
   } finally {
     await s.close();

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { applyChanges, changeSchema, isAlias, type Change, type TokenSet } from './model.js';
 import { normalize } from './normalize.js';
 import { generateRamp, hexToOklch } from './palette.js';
+import { t, tn } from './i18n.js';
 
 // Extraction depuis l'URL d'un site (lot 5) : inventaire des styles calculés
 // d'une page, relevé par `PAGE_SCRIPT` (app/server/extract-page.ts) dans le
@@ -226,17 +227,18 @@ export function proposeFromInventory(inventory: SiteInventory, set: TokenSet, op
           key: `${prefix}/${s.step}`,
           token: { $type: 'color', $collection: 'primitives', $values: { [primitive]: s.hex } },
         });
-      notes.push(`${label} : ${hex}, gamme ${prefix}/* ajoutée (sans rôle sémantique).`);
+      notes.push(t('extractShared.rampAdded', { label, hex, prefix }));
       return;
     }
     const anchor = steps.includes(600) ? 600 : steps[Math.floor(steps.length / 2)];
     for (const s of generateRamp(hex, anchor, steps)) put(`${prefix}/${s.step}`, primitive, s.hex);
-    notes.push(`${label} : ${hex} au cran ${anchor}, gamme régénérée en OKLCH.`);
+    notes.push(t('extractShared.rampRegenerated', { label, hex, anchor }));
   };
-  if (brand) ramp('color/brand', brand.hex, 'Marque', false);
-  else notes.push('Aucune couleur de marque nette : gamme de marque du gabarit gardée.');
+  if (brand) ramp('color/brand', brand.hex, t('extractShared.brand'), false);
+  else notes.push(t('extractShared.noBrand'));
+  // « Danger » : même mot en français et en anglais.
   if (danger) ramp('color/danger', danger.hex, 'Danger', false);
-  if (accent) ramp('color/accent', accent.hex, 'Seconde teinte', true);
+  if (accent) ramp('color/accent', accent.hex, t('extractShared.accent'), true);
 
   // Gris : chaque gris du site va au cran le plus proche en clarté ; à cran
   // disputé, le plus utilisé gagne ; les autres crans gardent le gabarit.
@@ -256,7 +258,7 @@ export function proposeFromInventory(inventory: SiteInventory, set: TokenSet, op
   }
   for (const [s, c] of byStep) put(`color/neutral/${s}`, primitive, c.hex);
   const grey = [...byStep].filter(([s, c]) => raw(`color/neutral/${s}`, primitive) !== c.hex).length;
-  if (grey) notes.push(`Gris : ${grey} cran(s) repris du site sur ${neutralSteps.length}.`);
+  if (grey) notes.push(tn('extractShared.greys', grey, { total: neutralSteps.length }));
 
   // Sémantiques : alias vers la primitive la plus proche dans la gamme obtenue,
   // jamais de valeur brute.
@@ -315,13 +317,11 @@ export function proposeFromInventory(inventory: SiteInventory, set: TokenSet, op
   const headingFamily = usable(desktop.fonts.heading) && desktop.fonts.heading !== family ? desktop.fonts.heading : undefined;
   if (family) {
     put('font/family/sans', primitive, family);
-    notes.push(
-      `Police : ${family}${family === desktop.fonts.body ? ' (texte courant)' : ''}. L’aperçu ne l’affiche que si c’est une police Google ou si elle est installée sur ce poste, sinon police système.`,
-    );
-  } else notes.push('Police du site non lue (famille générique) : police du gabarit gardée.');
+    notes.push(t('extractShared.font', { family, body: family === desktop.fonts.body ? t('extractShared.fontBody') : '' }));
+  } else notes.push(t('extractShared.fontUnread'));
   if (headingFamily && !set.tokens['font/family/display']) {
     wanted.push({ key: 'font/family/display', mode: primitive, value: headingFamily });
-    notes.push(`Police des titres : ${headingFamily}.`);
+    notes.push(t('extractShared.headingFont', { family: headingFamily }));
   }
 
   const sizesFor = (page: PageInventory) => {
@@ -406,12 +406,11 @@ export function proposeFromInventory(inventory: SiteInventory, set: TokenSet, op
   const spaced = fit('space', desktop.spacings, (v) => Math.max(4, Math.round(v / 4) * 4), (v) => v >= 4);
   const rounded = fit('radius', desktop.radii, (v) => Math.round(v), (v) => v > 0 && v < 999);
   fit('border-width', desktop.borderWidths, (v) => Math.round(v), (v) => v > 0);
-  notes.push(`Espacements : ${spaced} cran(s) ajusté(s) ; rayons : ${rounded}.`);
-  if (desktop.shadows.length)
-    notes.push(`Ombres : ${desktop.shadows.length} relevée(s), non tokenisées (le modèle n'a pas de type ombre).`);
-  if (desktop.overlays) notes.push(`${desktop.overlays} calque(s) plein écran écarté(s) (bandeau, modale).`);
-  if (desktop.unread) notes.push(`${desktop.unread} couleur(s) hors rgb() non lue(s).`);
-  if (desktop.truncated) notes.push('Page très longue : 3 000 éléments lus au plus.');
+  notes.push(tn('extractShared.scales', spaced, { rounded }));
+  if (desktop.shadows.length) notes.push(tn('extractShared.shadows', desktop.shadows.length));
+  if (desktop.overlays) notes.push(tn('extractShared.overlays', desktop.overlays));
+  if (desktop.unread) notes.push(tn('extractShared.unread', desktop.unread));
+  if (desktop.truncated) notes.push(t('extractShared.truncated'));
 
   const { changes, rejected } = finalizeChanges(set, wanted);
   return {
@@ -438,7 +437,7 @@ export function finalizeChanges(set: TokenSet, wanted: Change[]) {
   for (const candidate of wanted) {
     const parsed = changeSchema.safeParse(candidate);
     if (!parsed.success) {
-      rejected.push(`format refusé : ${JSON.stringify(candidate).slice(0, 80)}`);
+      rejected.push(t('extractShared.formatRefused', { json: JSON.stringify(candidate).slice(0, 80) }));
       continue;
     }
     const expanded = normalize(parsed.data, current);
@@ -446,7 +445,9 @@ export function finalizeChanges(set: TokenSet, wanted: Change[]) {
       current = applyChanges(current, expanded);
       changes.push(...expanded);
     } catch (e) {
-      rejected.push(`${'key' in candidate ? candidate.key : 'changement'} : ${(e as Error).message.slice(0, 120)}`);
+      rejected.push(
+        t('extractShared.rejectedItem', { key: 'key' in candidate ? candidate.key : t('extractShared.change'), message: (e as Error).message.slice(0, 120) }),
+      );
     }
   }
   return { changes, rejected, set: current };

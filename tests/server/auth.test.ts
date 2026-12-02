@@ -13,6 +13,7 @@ import {
   VERIFY_HOURS,
 } from '../../server/auth.js';
 import { memoryMailer } from '../../server/mail.js';
+import { tr } from '../../server/i18n.js';
 import { lastToken, testApp } from './helpers.js';
 
 const HOUR = 3600_000;
@@ -284,8 +285,8 @@ test('comptes : 10 échecs de mot de passe par adresse en 10 min → 429 avant l
     for (let i = 0; i < LOGIN_FAILURES_PER_10_MIN; i++) assert.equal((await login(email, `mauvais-${i}`)).status, 401, `échec ${i + 1}`);
     const locked = await login(email, user.password);
     assert.equal(locked.status, 429, 'bloqué, même avec le bon mot de passe');
-    assert.equal(locked.body.error, LOGIN_LOCKED);
-    assert.doesNotMatch(LOGIN_LOCKED, /\b(tu|toi|ton|ta|tes)\b/i);
+    assert.equal(locked.body.error, tr('fr', LOGIN_LOCKED));
+    assert.doesNotMatch(tr('fr', LOGIN_LOCKED), /\b(tu|toi|ton|ta|tes)\b/i);
 
     // Sans scrypt : une empreinte piégée (N = 2^20, au-delà de la mémoire permise)
     // fait échouer tout scrypt en 500. Témoin d'abord, puis le compte bloqué.
@@ -303,7 +304,7 @@ test('comptes : 10 échecs de mot de passe par adresse en 10 min → 429 avant l
     for (let i = 0; i < LOGIN_FAILURES_PER_10_MIN; i++) assert.equal((await login('inconnu@example.com', user.password)).status, 401);
     const unknown = await login('inconnu@example.com', user.password);
     assert.equal(unknown.status, 429);
-    assert.equal(unknown.body.error, LOGIN_LOCKED);
+    assert.equal(unknown.body.error, tr('fr', LOGIN_LOCKED));
 
     // Levé après 10 min.
     t.tick(600_000 + 1000);

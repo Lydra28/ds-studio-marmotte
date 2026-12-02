@@ -1,0 +1,14 @@
+{
+  "/": "/en/",
+  "/prix/": "/en/pricing/",
+  "/telecharger/": "/en/download/",
+  "/plugin-figma/": "/en/figma-plugin/",
+  "/compte/": "/en/account/",
+  "/compte/verifier/": "/en/account/verify/",
+  "/compte/app/": "/en/account/app/",
+  "/merci/": "/en/thank-you/",
+  "/paiement-annule/": "/en/payment-cancelled/",
+  "/cgv/": "/en/terms/",
+  "/confidentialite/": "/en/privacy/",
+  "/mentions-legales/": "/en/legal-notice/"
+}

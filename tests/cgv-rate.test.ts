@@ -11,3 +11,10 @@ test('CGV : le coefficient de débit écrit est celui du serveur', () => {
   assert.match(cgv, new RegExp(`multiplié par ${written} `));
   assert.match(cgv, new RegExp(`coefficient de ${written} `));
 });
+
+test('Terms of Sale (version anglaise) : même coefficient que le serveur', () => {
+  const terms = readFileSync('site/src/pages/en/terms.astro', 'utf8');
+  const written = String(RATE).replace('.', '\\.');
+  assert.match(terms, new RegExp(`multiplied by ${written} `));
+  assert.match(terms, new RegExp(`coefficient of ${written} `));
+});

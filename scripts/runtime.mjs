@@ -67,11 +67,10 @@ export async function acquireLease(directory, name, extra = {}) {
     });
   } catch (e) {
     guard.close();
-    throw new Error(
-      e.code === 'EADDRINUSE'
-        ? 'Dossier déjà verrouillé : instance active ou port de protection occupé. Aucune donnée modifiée.'
-        : e.message,
-    );
+    // `DS_LOCKED` : code stable (l'app desktop le lit, pas le texte).
+    if (e.code === 'EADDRINUSE')
+      throw Object.assign(new Error('Dossier déjà verrouillé : instance active ou port de protection occupé. Aucune donnée modifiée.'), { code: 'DS_LOCKED' });
+    throw new Error(e.message);
   }
   const file = path.join(directory, name + '.lock');
   const record = {
@@ -96,8 +95,9 @@ export async function acquireLease(directory, name, extra = {}) {
     const old = await readRecord(directory, name);
     const pid = typeof old === 'number' ? old : old?.pid;
     if (old !== null && (!Number.isSafeInteger(pid) || alive(pid)))
-      throw new Error(
-        'Dossier déjà verrouillé : PID actif ou verrou illisible. Aucun processus inconnu ne sera arrêté.',
+      throw Object.assign(
+        new Error('Dossier déjà verrouillé : PID actif ou verrou illisible. Aucun processus inconnu ne sera arrêté.'),
+        { code: 'DS_LOCKED' },
       );
     if (old !== null) await fs.unlink(file);
     await publish();

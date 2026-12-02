@@ -12,14 +12,17 @@ import { ApiError, clock, type Deps } from './core.js';
 import { addCredits, PRO_INCLUDED_CENTS, WELCOME_CENTS } from './credits.js';
 import type { Db, Tx } from './db.js';
 import { recordPurchase } from './withdrawal.js';
+import { langQuery, pageLang, sitePath, tr, type Lang } from './i18n.js';
 
 export type Pack = '5' | '10' | '20';
 /** Catalogue : un produit et un prix par clé, retrouvés par `lookup_key` (jamais d'identifiant de prix en configuration). */
 export const CATALOG = [
   { key: 'pro_monthly', name: 'DS-Studio Pro', unitAmount: 999, recurring: true },
-  { key: 'credits_5', name: 'Crédits DS-Studio · 5 €', unitAmount: 500, recurring: false },
-  { key: 'credits_10', name: 'Crédits DS-Studio · 10 €', unitAmount: 1000, recurring: false },
-  { key: 'credits_20', name: 'Crédits DS-Studio · 20 €', unitAmount: 2000, recurring: false },
+  // Noms des produits chez Stripe (page de paiement) : un seul nom par produit,
+  // posé par stripe-setup, donc en français pour toutes les langues.
+  { key: 'credits_5', name: 'Crédits DS-Studio · 5 €', unitAmount: 500, recurring: false }, // i18n-ignore : nom du produit Stripe
+  { key: 'credits_10', name: 'Crédits DS-Studio · 10 €', unitAmount: 1000, recurring: false }, // i18n-ignore : nom du produit Stripe
+  { key: 'credits_20', name: 'Crédits DS-Studio · 20 €', unitAmount: 2000, recurring: false }, // i18n-ignore : nom du produit Stripe
 ] as const;
 export const PACKS: Record<Pack, string> = { '5': 'credits_5', '10': 'credits_10', '20': 'credits_20' };
 /**
@@ -121,7 +124,7 @@ export async function setupCatalog(client: BillingClient, out: (line: string) =>
     const { data } = await client.prices.list({ lookup_keys: [item.key], limit: 1 });
     const current = data[0];
     if (current && current.active && current.unit_amount === item.unitAmount) {
-      out(`${item.key} : déjà en place (${current.id}, ${item.unitAmount} c)`);
+      out(`${item.key} : déjà en place (${current.id}, ${item.unitAmount} c)`); // i18n-ignore : sortie de la CLI admin
       continue;
     }
     const product = (current && idOf(current.product)) || (await client.products.create({ name: item.name })).id;
@@ -133,7 +136,7 @@ export async function setupCatalog(client: BillingClient, out: (line: string) =>
       transfer_lookup_key: true,
       ...(item.recurring ? { recurring: { interval: 'month' } } : {}),
     });
-    out(`${item.key} : ${current ? 'nouveau prix' : 'produit et prix créés'} (${price.id}, ${item.unitAmount} c)`);
+    out(`${item.key} : ${current ? 'nouveau prix' : 'produit et prix créés'} (${price.id}, ${item.unitAmount} c)`); // i18n-ignore : sortie de la CLI admin
   }
 }
 
@@ -186,7 +189,7 @@ export async function handleEvent(db: Db, event: WebhookEvent, now: Date): Promi
     );
     if (seen.rows.length === 0) return 'seen';
     const ignore = (why: string) => {
-      console.warn(`Stripe ${event.type} ${event.id} ignoré : ${why}.`);
+      console.warn(`Stripe ${event.type} ${event.id} ignoré : ${why}.`); // i18n-ignore : journal
       return 'ignored' as const;
     };
 
@@ -216,7 +219,7 @@ export async function handleEvent(db: Db, event: WebhookEvent, now: Date): Promi
         // même si l'abonnement est déjà résilié quand la session arrive.
         if (s.payment_status === 'paid' && s.currency === 'eur' && s.amount_total && s.amount_total > 0)
           await recordPurchase(tx, { accountId, kind: 'pro', ref: `checkout:${s.id}`, amountCents: s.amount_total, now });
-        if (!(await startPro(tx, accountId, s.customer, s.subscription, now))) return ignore('abonnement déjà résilié');
+        if (!(await startPro(tx, accountId, s.customer, s.subscription, now))) return ignore('abonnement déjà résilié'); // i18n-ignore : journal
         return 'new';
       }
       if (s.mode !== 'payment') return ignore(`mode ${s.mode}`);
@@ -239,7 +242,7 @@ export async function handleEvent(db: Db, event: WebhookEvent, now: Date): Promi
       const subscription = idOf(inv.parent?.subscription_details?.subscription) ?? idOf(inv.subscription);
       if (!subscription) return ignore('facture sans abonnement');
       if (event.type === 'invoice.paid') {
-        if (!(await startPro(tx, accountId, inv.customer, subscription, now))) return ignore('abonnement déjà résilié');
+        if (!(await startPro(tx, accountId, inv.customer, subscription, now))) return ignore('abonnement déjà résilié'); // i18n-ignore : journal
       } else await tx.query("UPDATE accounts SET subscription_status = 'past_due' WHERE id = $1 AND plan = 'pro'", [accountId]);
       return 'new';
     }
@@ -283,11 +286,11 @@ export async function handleEvent(db: Db, event: WebhookEvent, now: Date): Promi
          RETURNING id`,
         [accountId, sub.id, sub.status, scheduled, periodEnd, ended, SUBSCRIPTION_LIVE.has(sub.status)],
       );
-      if (rows.length === 0) return ignore('abonnement déjà résilié, ou autre abonnement en cours sur le compte');
+      if (rows.length === 0) return ignore('abonnement déjà résilié, ou autre abonnement en cours sur le compte'); // i18n-ignore : journal
       return 'new';
     }
 
-    return ignore('type non traité');
+    return ignore('type non traité'); // i18n-ignore : journal
   });
 }
 
@@ -299,17 +302,18 @@ export function billingRoutes(deps: Deps) {
   const sessionClient = clientOf(deps);
   const now = clock(deps);
   const billing = () => {
-    if (!deps.billing) throw new ApiError('Paiement indisponible sur ce serveur.', 503);
+    if (!deps.billing) throw new ApiError('server.billing.unavailable', 503);
     return deps.billing;
   };
   const done = () => `${deps.publicUrl}/v1/billing/done`;
-  // Retours de Stripe : pages du site en ligne, sinon pages minimales de l'API.
+  // Retours de Stripe : pages du site en ligne dans la langue du compte,
+  // sinon pages minimales de l'API (`&lang=`).
   const site = deps.siteUrl;
-  const back = {
-    ok: site ? `${site}/merci/` : `${done()}?s=ok`,
-    cancel: site ? `${site}/paiement-annule/` : `${done()}?s=cancel`,
-    portal: site ? `${site}/compte/` : `${done()}?s=portal`,
-  };
+  const back = (lang: Lang) => ({
+    ok: site ? `${site}${sitePath(lang, '/merci/')}` : `${done()}?s=ok${langQuery(lang)}`,
+    cancel: site ? `${site}${sitePath(lang, '/paiement-annule/')}` : `${done()}?s=cancel${langQuery(lang)}`,
+    portal: site ? `${site}${sitePath(lang, '/compte/')}` : `${done()}?s=portal${langQuery(lang)}`,
+  });
 
   // Prix par clé, retenus dix minutes.
   const prices = new Map<string, { id: string; at: number }>();
@@ -317,7 +321,7 @@ export function billingRoutes(deps: Deps) {
     const cached = prices.get(key);
     if (cached && now().getTime() - cached.at < PRICES_TTL_MS) return cached.id;
     const { data } = await client.prices.list({ lookup_keys: [key], active: true, limit: 1 });
-    if (!data[0]) throw new ApiError(`Prix ${key} introuvable chez Stripe : lance « npm run admin -- stripe-setup ».`, 503);
+    if (!data[0]) throw new ApiError('server.billing.priceMissing', 503, { key });
     prices.set(key, { id: data[0].id, at: now().getTime() });
     return data[0].id;
   }
@@ -336,8 +340,8 @@ export function billingRoutes(deps: Deps) {
     const me = await account(c);
     const { client, termsConsent } = billing();
     const input = await body(c, checkoutSchema);
-    if (input.kind === 'pro' && me.gifted) throw new ApiError('Compte offert : Pro est déjà inclus.', 409);
-    if (input.kind === 'pro' && me.plan === 'pro') throw new ApiError('Déjà abonné à Pro : gérer l’abonnement depuis le portail.', 409);
+    if (input.kind === 'pro' && me.gifted) throw new ApiError('server.billing.gifted', 409);
+    if (input.kind === 'pro' && me.plan === 'pro') throw new ApiError('server.billing.alreadyPro', 409);
     const key = input.kind === 'pro' ? 'pro_monthly' : PACKS[input.pack ?? '5'];
     const customer = await customerId(client, me);
     const session = await client.checkout.sessions.create({
@@ -349,18 +353,20 @@ export function billingRoutes(deps: Deps) {
       // suite, jamais différé (SEPA, etc.), quels que soient les moyens
       // activés dans le Dashboard (filtre de l'API endive ; Apple Pay et Google Pay restent des cartes).
       allowed_payment_method_types: ['card'],
-      success_url: back.ok,
-      cancel_url: back.cancel,
-      locale: 'fr',
+      success_url: back(me.lang).ok,
+      cancel_url: back(me.lang).cancel,
+      locale: me.lang,
       // Service fourni tout de suite à la demande exprès du client, qui garde
       // 14 jours pour se rétracter (CGV section 4, server/withdrawal.ts) : ce
       // qui a servi n'est pas remboursé (art. L221-25 du Code de la consommation).
+      // Texte dans la langue du compte ; en anglais, la version française des
+      // CGV fait foi (dit dans la case).
       ...(termsConsent && site
         ? {
             consent_collection: { terms_of_service: 'required' as const },
             custom_text: {
               terms_of_service_acceptance: {
-                message: `J’accepte les [conditions de vente](${site}/cgv/) et demande que le service commence tout de suite. Je garde 14 jours pour me rétracter depuis mon compte ; ce que j’aurai déjà utilisé ne sera pas remboursé.`,
+                message: tr(me.lang, 'server.billing.terms', { url: `${site}${sitePath(me.lang, '/cgv/')}` }),
               },
             },
           }
@@ -368,7 +374,7 @@ export function billingRoutes(deps: Deps) {
       metadata: { account_id: me.id, kind: input.kind },
       ...(input.kind === 'pro' ? { subscription_data: { metadata: { account_id: me.id } } } : {}),
     });
-    if (!session.url) throw new ApiError('Stripe n’a pas rendu d’adresse de paiement.', 502);
+    if (!session.url) throw new ApiError('server.billing.noUrl', 502);
     return c.json({ url: session.url });
   });
 
@@ -377,10 +383,10 @@ export function billingRoutes(deps: Deps) {
   // redemande le cookie. Une app connectée par un lien piégé n'y touche pas.
   app.post('/portal', async (c) => {
     const me = await account(c);
-    if (await sessionClient(c) !== 'site') return c.json({ url: back.portal, site: true });
+    if (await sessionClient(c) !== 'site') return c.json({ url: back(me.lang).portal, site: true });
     const { client } = billing();
-    if (!me.stripeCustomerId) throw new ApiError('Aucun achat encore : rien à gérer.', 409);
-    const session = await client.billingPortal.sessions.create({ customer: me.stripeCustomerId, return_url: back.portal });
+    if (!me.stripeCustomerId) throw new ApiError('server.billing.nothingYet', 409);
+    const session = await client.billingPortal.sessions.create({ customer: me.stripeCustomerId, return_url: back(me.lang).portal, locale: me.lang });
     return c.json({ url: session.url });
   });
 
@@ -393,9 +399,12 @@ export function billingRoutes(deps: Deps) {
   // Pages de retour minimales (le site du lot 7 les remplacera).
   app.get('/done', (c) => {
     const s = c.req.query('s');
-    if (s === 'ok') return c.html(htmlPage('Paiement enregistré', 'Merci. Après un paiement depuis l’app DS-Studio, le solde ou le palier Pro s’y met à jour tout seul en quelques secondes ; sinon, cliquer « Actualiser » sur la page Compte de l’app.'));
-    if (s === 'cancel') return c.html(htmlPage('Paiement annulé', 'Rien n’a été débité. Fermer cette page et retourner dans DS-Studio.'));
-    return c.html(htmlPage('Retour du portail', 'Changements pris en compte. Si l’app DS-Studio est ouverte, le compte s’y met à jour tout seul ; sinon, cliquer « Actualiser » sur la page Compte de l’app.'));
+    const lang = pageLang(c);
+    const page = (title: 'server.billing.doneOkTitle' | 'server.billing.doneCancelTitle' | 'server.billing.donePortalTitle', text: 'server.billing.doneOk' | 'server.billing.doneCancel' | 'server.billing.donePortal') =>
+      c.html(htmlPage(lang, tr(lang, title), tr(lang, text)));
+    if (s === 'ok') return page('server.billing.doneOkTitle', 'server.billing.doneOk');
+    if (s === 'cancel') return page('server.billing.doneCancelTitle', 'server.billing.doneCancel');
+    return page('server.billing.donePortalTitle', 'server.billing.donePortal');
   });
 
   // Webhook : corps brut (jamais parsé avant la signature), 400 si la
@@ -407,7 +416,7 @@ export function billingRoutes(deps: Deps) {
     try {
       event = client.webhooks.constructEvent(raw, c.req.header('stripe-signature') ?? '', webhookSecret);
     } catch {
-      throw new ApiError('Signature Stripe invalide.', 400);
+      throw new ApiError('server.billing.badSignature', 400);
     }
     const handled = await handleEvent(deps.db, event, now());
     return c.json({ received: true, handled });

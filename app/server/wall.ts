@@ -10,6 +10,8 @@ import { atomicWrite, readPrivate } from './files.js';
 import { StudioError } from './store.js';
 import { callRelay, DEFAULT_MODEL, requireAccount, type AssistantOptions } from './assistant.js';
 import { captureInDesktop, inDesktop } from './desktop.js';
+import { t } from '../shared/i18n.js';
+import { prompts } from './prompts.js';
 
 // Mur des DA d'un projet : inspirations (images fournies, captures de liens)
 // et dernière génération de 1 à 3 directions. Tout reste dans les données
@@ -74,7 +76,7 @@ export function publicUrl(raw: string) {
     host.endsWith('.local') ||
     privateIp
   )
-    throw new StudioError('Lien refusé : adresse web publique en http(s) attendue.');
+    throw new StudioError(t('server.wall.linkRefused'));
   return url.toString();
 }
 
@@ -98,7 +100,7 @@ export class Wall {
       return JSON.parse(await readPrivate(path.join(this.dir, 'index.json'), 2_000_000));
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { inspirations: [] };
-      throw new StudioError('Mur illisible : original préservé.', 500);
+      throw new StudioError(t('server.wall.unreadable'), 500);
     }
   }
   private async write(index: WallIndex) {
@@ -108,7 +110,7 @@ export class Wall {
   private async add(entry: Omit<Inspiration, 'id' | 'date'>, data: Buffer) {
     const index = await this.read();
     if (index.inspirations.length >= MAX_INSPIRATIONS)
-      throw new StudioError(`${MAX_INSPIRATIONS} inspirations au plus : en retirer une d'abord.`);
+      throw new StudioError(t('server.wall.tooMany', { max: MAX_INSPIRATIONS }));
     const item: Inspiration = { ...entry, id: randomUUID(), date: new Date().toISOString() };
     await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
     await atomicWrite(path.join(this.dir, `${item.id}.${imageTypes[item.type]}`), data);
@@ -119,7 +121,7 @@ export class Wall {
     return this.serial(async () => {
       const [, type, b64] = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(input.dataUrl)!;
       const data = Buffer.from(b64, 'base64');
-      if (data.length > 3_500_000) throw new StudioError('Image trop lourde (3,5 Mo au plus).', 413);
+      if (data.length > 3_500_000) throw new StudioError(t('server.wall.imageTooBig'), 413);
       return this.add({ kind: 'image', name: input.name, type: type as Inspiration['type'], ...(url ? { url } : {}) }, data);
     });
   }
@@ -130,7 +132,7 @@ export class Wall {
       try {
         data = await this.capture(url);
       } catch {
-        throw new StudioError('Capture impossible (site injoignable ou Chromium absent). Fournir la capture soi-même.', 502);
+        throw new StudioError(t('server.wall.captureFailed'), 502);
       }
       return this.add({ kind: 'capture', name: new URL(url).hostname, url, type: 'image/jpeg' }, data);
     });
@@ -139,7 +141,7 @@ export class Wall {
     return this.serial(async () => {
       const index = await this.read();
       const item = index.inspirations.find((i) => i.id === id);
-      if (!item) throw new StudioError('Inspiration introuvable.', 404);
+      if (!item) throw new StudioError(t('server.wall.notFound'), 404);
       await fs.rm(path.join(this.dir, `${item.id}.${imageTypes[item.type]}`), { force: true });
       await this.write({ ...index, inspirations: index.inspirations.filter((i) => i.id !== id) });
     });
@@ -147,7 +149,7 @@ export class Wall {
   async file(id: string) {
     const index = await this.read();
     const item = index.inspirations.find((i) => i.id === id);
-    if (!item) throw new StudioError('Inspiration introuvable.', 404);
+    if (!item) throw new StudioError(t('server.wall.notFound'), 404);
     return { type: item.type, data: await fs.readFile(path.join(this.dir, `${item.id}.${imageTypes[item.type]}`)) };
   }
   directions(request: z.infer<typeof directionsRequestSchema>, context: { project: Project; name: string; set: TokenSet }) {
@@ -173,10 +175,10 @@ export class Wall {
               {
                 type: 'text',
                 text:
-                  (request.note ? `Précisions de Romain : ${request.note}\n\n` : '') +
+                  (request.note ? prompts().wall.note(request.note) : '') +
                   (images.length
-                    ? `Inspirations (dans l'ordre) : ${images.map((i, n) => `${n + 1}. ${i.label}`).join(' ; ')}`
-                    : 'Aucune image : pars de la doctrine et des idées.'),
+                    ? prompts().wall.inspirations(images.map((i, n) => `${n + 1}. ${i.label}`).join(prompts().wall.separator))
+                    : prompts().wall.noImages),
               },
               ...images.map((i) => ({ type: 'image_url', image_url: { url: i.url } })),
             ],
@@ -188,7 +190,7 @@ export class Wall {
       await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
       await atomicWrite(path.join(this.dir, 'last-response.txt'), raw);
       const directions = parseDirections(raw, context.set).slice(0, request.count);
-      if (!directions.length) throw new StudioError('L’assistant n’a rendu aucune DA exploitable. Réessayer.', 502);
+      if (!directions.length) throw new StudioError(t('server.wall.noDirection'), 502);
       const result: WallResult = {
         date: new Date().toISOString(),
         model,
@@ -206,24 +208,22 @@ function directionsPrompt(context: { project: Project; name: string; set: TokenS
   const tokens = Object.entries(context.set.tokens)
     .map(([k, t]) => `${k} [${t.$type}, ${t.$collection}] ${Object.entries(t.$values).map(([m, v]) => `${m}=${v}`).join(' ')}`)
     .join('\n');
+  const say = prompts().wall;
   return [
-    `Tu es directeur artistique et expert en design systems. Projet : « ${context.name} ».`,
-    `Propose ${count} direction(s) artistique(s) tirées des inspirations, de la doctrine et des idées. Les précisions de Romain priment sur tout le reste.`,
-    // Recette du 2026-11-04 : « nettement différentes » faisait remplacer
-    // l'orange d'une inspiration par du bleu et du vert dans les DA 2 et 3.
-    withImages &&
-      'Couleurs : regarde les images. La marque (color/brand/*) et les fonds de chaque DA reprennent les couleurs dominantes des inspirations (exemple : fond blanc et boutons orange → fonds clairs, marque orange). Le jeu actuel ne fournit que les clés et les modes, pas des couleurs à garder. Une teinte absente des inspirations n’apparaît que si les précisions de Romain la demandent.',
-    `Les DA se distinguent par la typographie, les formes (rayons), l’usage de la couleur (aplats ou accents, neutres chauds ou froids) et le contraste${withImages ? ', jamais en remplaçant la couleur de marque des inspirations par une autre' : ''}.`,
-    context.project.doctrine && `Doctrine :\n${context.project.doctrine}`,
-    context.project.ideas && `Premières idées :\n${context.project.ideas}`,
-    'Chaque DA s’exprime en modifiant le jeu de tokens ci-dessous (mêmes clés, mêmes modes) :',
-    '- couleurs : toutes les primitives de couleur (rampe neutre 0 à 900 et rampes de marque, danger…) en hexadécimal #RRGGBB ; tu peux aussi réorienter les alias sémantiques ("{chemin}") ;',
-    '- typographie : uniquement des familles Google Fonts. Corps : valeur de font/family/sans, ex. "Inter, system-ui, sans-serif". Titres avec une autre famille : ajoute la primitive font/family/display {"op":"add","key":"font/family/display","token":{"$type":"fontFamily","$collection":"primitives","$values":{"default":"Fraunces, serif"}}} et le token {"op":"add","key":"font/family/heading","token":{"$type":"fontFamily","$collection":"typography","$values":{"desktop":"{font/family/display}","mobile":"{font/family/display}"}}} ;',
-    '- formes : rayons (radius/*), éventuellement tailles de texte et graisses.',
-    'N’inclus que les valeurs que tu changes (60 changements au plus par DA) : ce qui ne bouge pas reste tel quel.',
-    'Contraintes : espacements multiples de 4 ; contraste au moins 4,5:1 pour text/primary sur bg/canvas et bg/surface, et pour text/on-brand sur bg/brand ; texte courant d’au moins 16 px.',
-    'Réponds uniquement en JSON : {"directions":[{"name":"2 à 4 mots","intention":"une phrase","rationale":"2 phrases qui citent les inspirations par numéro","fonts":{"heading":"Famille","body":"Famille"},"changes":[{"key":"color/brand/600","mode":"default","value":"#1E6B52"}, …]}]}',
-    `Jeu actuel (clé [type, collection] valeurs) :\n${tokens}`,
+    say.identity(context.name),
+    say.propose(count),
+    withImages && say.colors,
+    say.distinct(withImages),
+    context.project.doctrine && say.doctrine(context.project.doctrine),
+    context.project.ideas && say.ideas(context.project.ideas),
+    say.express,
+    say.colorLine,
+    say.typeLine,
+    say.shapeLine,
+    say.onlyChanges,
+    say.constraints,
+    say.json,
+    say.current(tokens),
   ]
     .filter(Boolean)
     .join('\n\n');

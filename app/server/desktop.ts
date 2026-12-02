@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { t } from '../shared/i18n.js';
 
 // Pont avec l'app Electron : le serveur y tourne en processus utilitaire.
 // Arrêt propre demandé par l'app, captures de liens du Mur des DA faites par
@@ -68,24 +69,32 @@ function askDesktop(message: Message, timeoutMs: number, slow: string): Promise<
 }
 
 export async function captureInDesktop(url: string): Promise<Buffer> {
-  const reply = await askDesktop({ type: 'capture', url }, 30_000, 'Capture trop longue.');
-  if (!reply.data) throw new Error('Capture impossible.');
+  const reply = await askDesktop({ type: 'capture', url }, 30_000, t('server.desktop.captureSlow'));
+  if (!reply.data) throw new Error(t('server.desktop.captureFailed'));
   return Buffer.from(reply.data);
 }
 
 // Lecture des styles en deux largeurs ; `script` = PAGE_SCRIPT (extract-page.ts).
 export async function extractInDesktop(url: string, script: string): Promise<unknown> {
-  const reply = await askDesktop({ type: 'extract', url, script }, 45_000, 'Lecture trop longue (45 s).');
+  const reply = await askDesktop({ type: 'extract', url, script }, 45_000, t('server.desktop.readSlow'));
   return reply.inventory;
 }
 
 // Dernier état des mises à jour envoyé par l'app (null hors de l'app).
-export const updateState = () => update;
+// `reason` arrive en code (desktop/update-config.mjs), traduit à chaque lecture.
+const REASONS = {
+  source: 'server.desktop.update.source',
+  noFeed: 'server.desktop.update.noFeed',
+  macUnsigned: 'server.desktop.update.macUnsigned',
+} as const;
+export const updateReason = (code: string | null) =>
+  code && code in REASONS ? t(REASONS[code as keyof typeof REASONS]) : code;
+export const updateState = () => update && { ...update, reason: updateReason(update.reason) };
 
 // Action demandée depuis la vue Réglages, exécutée par l'app (dialogue de
 // dossier, vérification ou installation d'une mise à jour).
 export function requestDesktop(action: DesktopAction) {
-  if (!parent) throw new Error('Disponible dans l’app DS-Studio seulement.');
+  if (!parent) throw new Error(t('server.desktop.appOnly'));
   parent.postMessage({ type: 'desktop', action });
 }
 

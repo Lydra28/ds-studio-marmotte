@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { atomicWrite, readPrivate } from './files.js';
 import { StudioError } from './store.js';
+import { t } from '../shared/i18n.js';
 import { canonical, tokenSetSchema, type State, type TokenSet } from '../shared/model.js';
 import { runRules } from '../shared/rules.js';
 import type { Config } from '../shared/project.js';
@@ -29,7 +30,7 @@ export async function acceptVersion(
 ): Promise<VersionSummary> {
   if (revision !== state.revision)
     throw new StudioError(
-      'Le Design System a changé depuis l’affichage : recharger avant d’accepter.',
+      t('server.versions.changed'),
       409,
     );
   const folder = path.join(projectDir, 'versions');
@@ -40,7 +41,7 @@ export async function acceptVersion(
     const existing = JSON.parse(await readPrivate(file));
     if (existing.hash !== hash)
       throw new StudioError(
-        `Une version v${state.revision} différente existe déjà : fichier préservé.`,
+        t('server.versions.exists', { revision: state.revision }),
         409,
       );
     return summarize(existing, path.basename(file));
@@ -89,7 +90,7 @@ export async function readVersion(projectDir: string, revision: number) {
     return { ...summarize(v, path.basename(file)), set: tokenSetSchema.parse(v.set) };
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT')
-      throw new StudioError(`Version v${revision} introuvable.`, 404);
+      throw new StudioError(t('server.versions.notFound', { revision }), 404);
     throw e;
   }
 }

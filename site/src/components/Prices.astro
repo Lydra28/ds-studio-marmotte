@@ -1,59 +1,62 @@
 ---
-import { euros, loadCatalog } from '../lib/site';
+import { loadCatalog } from '../lib/site';
+import { ANCHORS, eur, langOfPath, pathFor, t } from '../lib/i18n';
 
 // Paliers du cadrage (O4) aux montants du catalogue du serveur. Page Prix
 // seulement (lot 4 du site) : trois colonnes à filets, Pro marqué en lime,
 // plus de cartes identiques.
 const c = await loadCatalog();
+const lang = langOfPath(Astro.url.pathname);
+const account = pathFor(lang, '/compte/');
 // La barre des crédits (site.css, nth-child) est écrite pour trois paliers,
 // comme les packs du serveur (Pack de server/billing.ts) : sinon build arrêté.
-if (c.packs.length !== 3) throw new Error(`Barre des crédits prévue pour 3 recharges, catalogue : ${c.packs.length}.`);
+if (c.packs.length !== 3) throw new Error(`Barre des crédits prévue pour 3 recharges, catalogue : ${c.packs.length}.`); // i18n-ignore
 const per = (cents: number) => (c.generationCents.wall > 0 ? Math.floor(cents / c.generationCents.wall) : 0);
 ---
 
 <div class="plans">
   <div class="plan">
-    <h2>Gratuit</h2>
-    <p class="amount">0 €</p>
+    <h2>{t(lang, 'site.prices.free')}</h2>
+    <p class="amount">{eur(lang, 0)}</p>
     <ul>
-      <li>Tout l’atelier sur le poste : projets, aperçu, règles, diff, versions</li>
-      <li>Export CSS, Tailwind et JSON</li>
-      <li>Plugin Figma</li>
-      <li>Extraction depuis l’adresse d’un site</li>
-      <li>Une génération du Mur offerte à la confirmation de l’adresse mail</li>
+      <li>{t(lang, 'site.prices.free.1')}</li>
+      <li>{t(lang, 'site.prices.free.2')}</li>
+      <li>{t(lang, 'site.prices.free.3')}</li>
+      <li>{t(lang, 'site.prices.free.4')}</li>
+      <li>{t(lang, 'site.prices.free.5')}</li>
     </ul>
-    <a class="button" href="/compte/#creer">Créer un compte</a>
+    <a class="button" href={`${account}#${ANCHORS.signup[lang]}`}>{t(lang, 'site.prices.free.cta')}</a>
   </div>
   <div class="plan plan--pro">
     <h2>Pro</h2>
-    <p class="amount">{euros(c.pro.amountCents)} <span class="muted">/ mois</span></p>
+    <p class="amount">{eur(lang, c.pro.amountCents)} <span class="muted">{t(lang, 'site.common.perMonth')}</span></p>
     <ul>
-      <li>Tout le gratuit</li>
+      <li>{t(lang, 'site.prices.pro.1')}</li>
       <li>
-        {euros(c.pro.includedCents)} d’usage de l’assistant et du Mur inclus chaque mois{
-          per(c.pro.includedCents) > 0 && ` (≈ ${per(c.pro.includedCents)} générations du Mur)`
+        {t(lang, 'site.prices.pro.2', { amount: eur(lang, c.pro.includedCents) })}{
+          per(c.pro.includedCents) > 0 && ` ${t(lang, 'site.prices.pro.2gen', { n: per(c.pro.includedCents) })}`
         }
       </li>
-      <li>Connexion GitHub : projet lu dans le dépôt, pull request mise à jour à chaque version acceptée</li>
-      <li>Au-delà, les crédits prennent le relais</li>
-      <li>Sans engagement, résiliable depuis le compte</li>
+      <li>{t(lang, 'site.prices.pro.3')}</li>
+      <li>{t(lang, 'site.prices.pro.4')}</li>
+      <li>{t(lang, 'site.prices.pro.5')}</li>
     </ul>
-    <a class="button primary" href="/compte/">Passer Pro</a>
+    <a class="button primary" href={account}>{t(lang, 'site.common.upgrade')}</a>
   </div>
   <div class="plan plan--credits">
-    <h2>Crédits</h2>
+    <h2>{t(lang, 'site.prices.credits')}</h2>
     <p class="amount">
-      {c.packs.map((p) => <span class="cr-v">{euros(p.amountCents)}</span>)}
+      {c.packs.map((p) => <span class="cr-v">{eur(lang, p.amountCents)}</span>)}
     </p>
     {/* Barre à paliers : boutons radio lus par :has() dans site.css, aucun script. */}
     <fieldset class="cr">
-      <legend>Montant de la recharge</legend>
+      <legend>{t(lang, 'site.prices.credits.legend')}</legend>
       <div class="cr-track">
         {
           c.packs.map((p, i) => (
             <label class="cr-stop">
               <input type="radio" name="recharge" value={p.pack} checked={i === 0} />
-              <span>{euros(p.amountCents)}</span>
+              <span>{eur(lang, p.amountCents)}</span>
             </label>
           ))
         }
@@ -64,17 +67,17 @@ const per = (cents: number) => (c.generationCents.wall > 0 ? Math.floor(cents / 
         per(c.packs[0]?.amountCents ?? 0) > 0 && (
           <li>
             {c.packs.map((p) => (
-              <span class="cr-v">≈ {per(p.amountCents)} générations du Mur</span>
+              <span class="cr-v">{t(lang, 'site.prices.credits.gen', { n: per(p.amountCents) })}</span>
             ))}
           </li>
         )
       }
-      <li>Assistant et Mur payés à l’usage, sans abonnement</li>
-      <li>Sans date d’expiration</li>
+      <li>{t(lang, 'site.prices.credits.1')}</li>
+      <li>{t(lang, 'site.prices.credits.2')}</li>
     </ul>
-    <a class="button" href="/compte/">Recharger</a>
+    <a class="button" href={account}>{t(lang, 'site.prices.credits.cta')}</a>
   </div>
 </div>
 <p class="plans-note">
-  Prix en euros. Le paiement se fait sur une page sécurisée Stripe ; DS-Studio ne voit jamais la carte bancaire.
+  {t(lang, 'site.prices.note')}
 </p>

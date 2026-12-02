@@ -6,6 +6,7 @@ import type { Db } from './db.js';
 import type { LicenseKeys } from './license.js';
 import type { Mailer } from './mail.js';
 import type { OAuthConfig } from './oauth.js';
+import { tr, type Lang, type ServerKey, type Vars } from './i18n.js';
 
 export interface Deps {
   db: Db;
@@ -57,12 +58,19 @@ export function originCheck(deps: Pick<Deps, 'originSecret'>, header: string | u
   return timingSafeEqual(a, b) ? 'ok' : 'bad';
 }
 
+// Erreur rendue au client : une clé de `i18n/<langue>/server.json`, traduite
+// dans la langue de la requête par `onError` (app.ts) ; `message` garde le
+// français (journaux, tests).
 export class ApiError extends Error {
   constructor(
-    message: string,
+    public key: ServerKey,
     public status: number,
+    public vars?: Vars,
   ) {
-    super(message);
+    super(tr('fr', key, vars));
+  }
+  text(lang: Lang) {
+    return tr(lang, this.key, this.vars);
   }
 }
 

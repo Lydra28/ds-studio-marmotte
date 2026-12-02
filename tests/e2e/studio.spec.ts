@@ -1,5 +1,6 @@
 import { PLUGIN_CONTRACT } from '../../app/server/plugin.js';
 import { test, expect, type Page } from '@playwright/test';
+import { expectNoFrench } from './french.js';
 
 // Parcours de l'atelier sur une copie jetable de l'instance Marmotte
 // (scripts/e2e-server.mjs). Les tests partagent un serveur : chacun part de
@@ -115,6 +116,37 @@ test('réglages : version, dossier et services affichés, aucune valeur de secre
   await page.goto('/');
   await page.getByRole('button', { name: 'Réglages' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Réglages');
+});
+
+test('langue : Réglages en anglais par le sélecteur, gardée au rechargement, retour au français', async ({ page }) => {
+  // Serveur partagé par tous les tests : le français revient même si une étape échoue.
+  const backToFrench = async () => {
+    const csrf = (await (await page.request.get('/api/bootstrap')).json()).csrf as string;
+    await page.request.post('/api/lang', { headers: { 'X-DS-Studio': csrf, 'Content-Type': 'application/json' }, data: { lang: 'fr' } });
+  };
+  try {
+    await page.getByRole('button', { name: 'Réglages' }).click();
+    await page.getByRole('combobox', { name: 'Langue' }).selectOption('en');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    expect((await (await page.request.get('/api/lang')).json()).lang).toBe('en');
+    await page.locator('summary', { hasText: 'Advanced' }).click();
+    await expect(page.getByText('Updates are handled outside the app')).toBeVisible();
+    await expectNoFrench(page.locator('.settings'));
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+    await page.goto('/#/compte');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Account');
+    await expect(page.getByRole('form', { name: 'DS-Studio account' })).toBeVisible();
+    await expectNoFrench(page.locator('.settings'));
+    await page.screenshot({ path: 'test-results/account-en.png', fullPage: true });
+    await page.goto('/#/reglages');
+    await page.getByRole('combobox', { name: 'Language' }).selectOption('fr');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Réglages');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  } finally {
+    await backToFrench();
+  }
 });
 
 test('compte : connexion sur la page Compte, Pro (offert) et usage affichés, assistant actif par le relais, déconnexion', async ({ page }) => {

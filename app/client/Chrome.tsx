@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { getAccount, getGithub, type AccountStatus, type GithubStatus } from './api.js';
+import { t } from '../shared/i18n.js';
 
 // Habillage commun (cadrage navigation et UX du 2026-11-14) : logos GitHub et
 // Figma en couleur, icônes pixel (engrenage, profil, « ⋯ »), bouton Compte
@@ -123,14 +124,18 @@ export function AppLinks() {
   const pro = connected && account.tier === 'pro';
   return (
     <div className="app-links">
-      <button className="icon-btn" onClick={openSettings} aria-label="Réglages" title="Réglages">
+      <button className="icon-btn" onClick={openSettings} aria-label={t('settings.title')} title={t('settings.title')}>
         <GearIcon />
       </button>
       <button
         className="icon-btn account-btn"
         onClick={openAccount}
-        aria-label={connected ? `Compte, ${account.email}${pro ? ', Pro' : ''}` : 'Compte, se connecter'}
-        title={connected ? `${account.email}${pro ? ' · Pro' : ''}` : 'Se connecter'}
+        aria-label={
+          connected
+            ? t(pro ? 'chrome.accountLabelPro' : 'chrome.accountLabel', { email: account.email ?? '' })
+            : t('chrome.accountSignin')
+        }
+        title={connected ? `${account.email}${pro ? ' · Pro' : ''}` : t('auth.submit.login')}
       >
         <Avatar account={account} />
         {pro && <span aria-hidden="true"><GlassBadge>Pro</GlassBadge></span>}
@@ -180,8 +185,8 @@ export function MoreMenu({ items }: { items: { label: string; onSelect: () => vo
       <button
         ref={button}
         className="icon-btn"
-        aria-label="Plus d’actions"
-        title="Plus d’actions"
+        aria-label={t('chrome.more')}
+        title={t('chrome.more')}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
@@ -195,7 +200,7 @@ export function MoreMenu({ items }: { items: { label: string; onSelect: () => vo
         <MoreIcon />
       </button>
       {open && (
-        <div className="more-menu" role="menu" aria-label="Plus d’actions">
+        <div className="more-menu" role="menu" aria-label={t('chrome.more')}>
           {items.map((it, i) => (
             <button
               key={it.label}

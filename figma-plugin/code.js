@@ -11,6 +11,18 @@ figma.showUI(__html__, { width: 380, height: 620, themeColors: true });
 // l'atelier a un reçu de transfert pour ce fichier (`known`).
 const MARK = 'dsStudio';
 const NAMES = ['Primitives', 'Tokens', 'Typography'];
+// Textes (erreurs, rapport du transfert, description du Button) dans la
+// langue choisie par l'interface (message `lang`, envoyé avant `init`).
+// Jamais pour ce que l'atelier relit : noms des pages, collections,
+// variables, composants et propriétés `Variant=…, State=…, Size=…`.
+// i18n:start (généré par scripts/plugin-i18n.mjs depuis i18n/*/plugin.json)
+const I18N = {"fr":{"ui.intro":"Écrit la dernière version acceptée de l’atelier dans ce fichier, renvoie ses composants à l’atelier, et répond aux questions sur le DS.","ui.addr":"Adresse de l’atelier","ui.code":"Code d’appairage (bouton « Figma » dans l’atelier)","ui.connect":"Connecter","ui.project":"Projet","ask.intro":"Poser une question sur le DS du projet ou sur la sélection. Il explique et conseille, il ne modifie rien.","ask.off":"Lenny indisponible : se connecter au compte dans les Réglages de DS-Studio.","ask.label":"Question","ask.placeholder":"Ce bouton respecte-t-il le DS ?","ask.share":"Envoyer la sélection (noms, valeurs, variables) avec la question","ask.privacy":"Jamais pour un travail client confidentiel. Décoché, seul le DS du projet part chez OpenRouter.","ask.send":"Demander","ask.clear":"Effacer la conversation","ask.findings":"Écarts relevés dans la sélection :","ask.reading":"Lecture de la sélection…","ask.thinking":"Lenny réfléchit…","ask.thinkingLayers.one":"Lenny réfléchit ({n} calque envoyé)…","ask.thinkingLayers.other":"Lenny réfléchit ({n} calques envoyés)…","api.error":"Erreur {status}","connect.tooOld":"L’atelier répond à {addr} mais refuse ce plugin avant de le lire : cette version de DS-Studio est antérieure au contrat v{contract} du plugin. Mettre à jour DS-Studio (Réglages → Rechercher une mise à jour), ou lancer une version récente, puis réessayer.","connect.unreachable":"Atelier injoignable à {addr} : lancer DS-Studio (4310 : app installée ; 4311 : DS-Studio Dev) et vérifier l’adresse.","connect.done.one":"Connecté · {n} projet","connect.done.other":"Connecté · {n} projets","connect.refused":"Refusé par l’atelier : {message}","file.title":"Fichier ouvert","file.unknown":"non identifié","file.linked":"(lié)","file.target":"Cible du projet :","file.match":"c’est ce fichier","file.other":"autre fichier","file.noTarget":"Ce projet n’a pas de cible Figma : transfert impossible.","file.url":"Lien de ce fichier (Partager → Copier le lien)","file.confirmIdentify":"Ce lien est bien celui du fichier ouvert ici","file.identify":"Identifier ce fichier","file.confirmLink":"Ce fichier est bien la cible de {name}","file.link":"Lier ce fichier au projet","file.owned":"Ce fichier est déjà la cible de {name}.","file.confirmTarget":"« {file} » est bien le fichier de {name}","file.setTarget":"Faire de ce fichier la cible de {name}","file.needConfirmTarget":"Cocher la confirmation avant de faire de ce fichier la cible.","file.targetSet":"« {file} » est maintenant la cible de {name}.","file.needUrl":"Coller le lien de ce fichier (Partager → Copier le lien) avant de l’identifier.","file.needConfirmIdentify":"Cocher la confirmation avant d’identifier ce fichier.","file.needConfirmLink":"Cocher la confirmation avant de lier ce fichier.","transfer.title":"Transférer","transfer.version":"Version","transfer.findings.one":"{n} écart","transfer.findings.other":"{n} écarts","transfer.collection.one":"{name} : {n} variable · {modes}","transfer.collection.other":"{name} : {n} variables · {modes}","transfer.components":"Composants : {list}","transfer.none":"aucun","transfer.where":"Écrit dans la page « {page} » et ces trois collections. Rien n’est supprimé ni renommé.","transfer.already":"Déjà transférée le {date}.","transfer.button":"Transférer v{revision}","transfer.again":"Transférer v{revision} à nouveau","transfer.noVersion":"Aucune version acceptée : accepter une version dans l’atelier.","transfer.running":"Transfert en cours…","transfer.blocked":"Transfert impossible : {reason}","transfer.done":"v{revision} transférée : {created}, {updated}","transfer.created.one":"{n} variable créée","transfer.created.other":"{n} variables créées","transfer.updated.one":"{n} mise à jour","transfer.updated.other":"{n} mises à jour","transfer.built":", {list} construit","transfer.extra.one":" · {n} variable Figma hors version, conservée","transfer.extra.other":" · {n} variables Figma hors version, conservées","transfer.skipped":"\nÀ voir : {list}","components.title":"Envoyer les composants","components.intro":"Lit les composants de ce fichier (lecture seule) et les envoie à l’atelier comme fiches à relire. Rien n’est écrit sans passer par le diff.","components.wrongFile":"Ce fichier n’est pas celui de {name} : ouvrir son fichier cible pour envoyer ses composants.","components.noTarget":"{name} n’a pas de fichier cible : vérifier que « {file} » est bien le sien.","components.send":"Envoyer les composants de « {file} » à {name}","components.thisFile":"ce fichier","components.reading":"Lecture des composants du fichier…","components.done.one":"{n} fiche envoyée à l’atelier : l’ouvrir, bouton « Fiches reçues de Figma », puis relire le diff.","components.done.other":"{n} fiches envoyées à l’atelier : l’ouvrir, bouton « Fiches reçues de Figma », puis relire le diff.","reset.title":"Remettre à zéro","reset.intro":"Supprime de ce fichier ce que DS-Studio y a écrit (ses collections, leurs variables, la page « {page} »), rien d’autre. La liste s’affiche avant la confirmation.","reset.prepare":"Préparer la remise à zéro…","reset.listing":"Inventaire de ce que DS-Studio a écrit…","reset.nothing":"Rien à supprimer : DS-Studio n’a rien écrit dans ce fichier.","reset.heading":"Va être supprimé de ce fichier :","reset.collection.one":"Collection « {name} » : {n} variable","reset.collection.other":"Collection « {name} » : {n} variables","reset.page":"Page « {name} » : {layers}","reset.pageContent":"Contenu de la page « {name} » : {layers}","reset.layers.one":"{n} calque","reset.layers.other":"{n} calques","reset.including":", dont {list}","reset.unlink":"Les calques d’autres pages qui utilisent ces variables perdent le lien avec elles.","reset.elsewhere.one":"{n} instance posée sur d’autres pages restera, sans composant principal.","reset.elsewhere.other":"{n} instances posées sur d’autres pages resteront, sans composant principal.","reset.tip":"Conseil : avant, enregistrer une version (Fichier → Enregistrer dans l’historique des versions).","reset.confirm":"Je confirme la suppression","reset.delete":"Supprimer définitivement","reset.cancel":"Annuler","reset.needConfirm":"Cocher la confirmation avant de supprimer.","reset.running":"Remise à zéro en cours…","reset.done":"Remise à zéro faite : {items} supprimés. Historique des versions Figma pour revenir en arrière.","reset.doneCollections.one":"{n} collection","reset.doneCollections.other":"{n} collections","reset.doneVariables.one":"{n} variable","reset.doneVariables.other":"{n} variables","reset.donePage":"page « {page} »","code.keyNative":"Figma fournit déjà la clé de ce fichier : liaison inutile.","code.badLink":"Lien Figma attendu : https://www.figma.com/design/<fichier>/… (Partager → Copier le lien). Rien n’a été modifié.","code.noFile":"Fichier non identifié : le lier au projet. Rien n’a été modifié.","code.wrongFile":"Mauvais fichier : la cible de {project} est {target}, ce fichier est {file}. Rien n’a été modifié.","code.thisProject":"ce projet","code.protected":"La page cible est protégée. Rien n’a été modifié.","code.resetProtected":"La page DS-Studio est protégée. Rien n’a été supprimé.","code.quoted":"« {name} »","code.and":" et ","code.ownCollections.one":"sa propre collection {list}","code.ownCollections.other":"ses propres collections {list}","code.ownPage":"sa propre page « {name} »","code.foreign":"ce fichier a déjà {parts}. DS-Studio n’écrit pas dedans pour ne pas mélanger les deux DS.","code.refused":"Transfert refusé : {reason} Rien n’a été écrit.","code.typeMismatch":"{name} : {actual} dans Figma, {expected} attendu","code.aliasMissing":"{name} : alias {alias} introuvable","code.onlyButton":"{name} : seul Button est construit par le plugin, fiche à documenter à la main","code.fontMissing":"Police « {fonts} » absente de Figma : Button en Inter","code.noFont":"Aucune police utilisable (ni la police du projet, ni Inter).","code.variantKept":"Button : variante « {name} » conservée, absente de la version","code.when":"Quand : {text}","code.avoid":"Éviter : {text}","code.a11y":"Accessibilité : {text}","code.unreadableProps":"propriétés illisibles","code.noSelection":"Sélectionner au moins un calque, ou décocher l’envoi de la sélection."},"en":{"ui.intro":"Writes the app’s latest accepted version into this file, sends its components back to the app, and answers questions about the design system.","ui.addr":"App address","ui.code":"Pairing code (“Figma” button in the app)","ui.connect":"Connect","ui.project":"Project","ask.intro":"Ask about the project’s design system or the selection. Lenny explains and advises, and never changes anything.","ask.off":"Lenny unavailable: sign in to your account in DS-Studio Settings.","ask.label":"Your question","ask.placeholder":"Does this button follow the design system?","ask.share":"Send the selection (names, values, variables) with the question","ask.privacy":"Never for confidential client work. Unticked, only the project’s design system is sent to OpenRouter.","ask.send":"Ask","ask.clear":"Clear conversation","ask.findings":"Issues found in the selection:","ask.reading":"Reading the selection…","ask.thinking":"Lenny is thinking…","ask.thinkingLayers.one":"Lenny is thinking ({n} layer sent)…","ask.thinkingLayers.other":"Lenny is thinking ({n} layers sent)…","api.error":"Error {status}","connect.tooOld":"The app responds at {addr} but rejects this plugin before reading it: this DS-Studio version predates plugin contract v{contract}. Update DS-Studio (Settings → Check for updates), or run a recent version, then try again.","connect.unreachable":"App unreachable at {addr}: start DS-Studio (4310: installed app; 4311: DS-Studio Dev) and check the address.","connect.done.one":"Connected · {n} project","connect.done.other":"Connected · {n} projects","connect.refused":"Refused by the app: {message}","file.title":"Open file","file.unknown":"not identified","file.linked":"(linked)","file.target":"Project target:","file.match":"this file","file.other":"another file","file.noTarget":"This project has no Figma target: can’t send to Figma.","file.url":"Link to this file (Share → Copy link)","file.confirmIdentify":"This link is for the file open here","file.identify":"Identify this file","file.confirmLink":"This file is the target of {name}","file.link":"Link this file to the project","file.owned":"This file is already the target of {name}.","file.confirmTarget":"“{file}” is the file of {name}","file.setTarget":"Make this file the target of {name}","file.needConfirmTarget":"Tick the confirmation before making this file the target.","file.targetSet":"“{file}” is now the target of {name}.","file.needUrl":"Paste this file’s link (Share → Copy link) before identifying it.","file.needConfirmIdentify":"Tick the confirmation before identifying this file.","file.needConfirmLink":"Tick the confirmation before linking this file.","transfer.title":"Send to Figma","transfer.version":"Version","transfer.findings.one":"{n} issue","transfer.findings.other":"{n} issues","transfer.collection.one":"{name}: {n} variable · {modes}","transfer.collection.other":"{name}: {n} variables · {modes}","transfer.components":"Components: {list}","transfer.none":"none","transfer.where":"Written to the “{page}” page and these three collections. Nothing is deleted or renamed.","transfer.already":"Already sent on {date}.","transfer.button":"Send v{revision} to Figma","transfer.again":"Send v{revision} again","transfer.noVersion":"No accepted version: accept a version in the app.","transfer.running":"Sending to Figma…","transfer.blocked":"Can’t send: {reason}","transfer.done":"v{revision} sent: {created}, {updated}","transfer.created.one":"{n} variable created","transfer.created.other":"{n} variables created","transfer.updated.one":"{n} updated","transfer.updated.other":"{n} updated","transfer.built":", {list} built","transfer.extra.one":" · {n} Figma variable outside the version, kept","transfer.extra.other":" · {n} Figma variables outside the version, kept","transfer.skipped":"\nTo check: {list}","components.title":"Send components","components.intro":"Reads this file’s components (read only) and sends them to the app as component specs to review. Nothing is written without going through the diff.","components.wrongFile":"This file isn’t the file of {name}: open its target file to send its components.","components.noTarget":"{name} has no target file: check that “{file}” really is its file.","components.send":"Send components of “{file}” to {name}","components.thisFile":"this file","components.reading":"Reading the file’s components…","components.done.one":"{n} component spec sent to the app. Open the project, click “Component specs from Figma”, then review the diff.","components.done.other":"{n} component specs sent to the app. Open the project, click “Component specs from Figma”, then review the diff.","reset.title":"Reset","reset.intro":"Deletes what DS-Studio wrote in this file (its collections, their variables, the “{page}” page), nothing else. The list is shown before confirming.","reset.prepare":"Prepare reset…","reset.listing":"Listing what DS-Studio wrote…","reset.nothing":"Nothing to delete: DS-Studio hasn’t written anything in this file.","reset.heading":"Will be deleted from this file:","reset.collection.one":"“{name}” collection: {n} variable","reset.collection.other":"“{name}” collection: {n} variables","reset.page":"“{name}” page: {layers}","reset.pageContent":"Content of the “{name}” page: {layers}","reset.layers.one":"{n} layer","reset.layers.other":"{n} layers","reset.including":", including {list}","reset.unlink":"Layers on other pages that use these variables lose their link to them.","reset.elsewhere.one":"{n} instance placed on other pages will remain, without a main component.","reset.elsewhere.other":"{n} instances placed on other pages will remain, without a main component.","reset.tip":"Tip: save a version first (File → Save to version history).","reset.confirm":"I confirm the deletion","reset.delete":"Delete permanently","reset.cancel":"Cancel","reset.needConfirm":"Tick the confirmation before deleting.","reset.running":"Resetting…","reset.done":"Reset done: deleted {items}. Use Figma’s version history to go back.","reset.doneCollections.one":"{n} collection","reset.doneCollections.other":"{n} collections","reset.doneVariables.one":"{n} variable","reset.doneVariables.other":"{n} variables","reset.donePage":"the “{page}” page","code.keyNative":"Figma already provides this file’s key: no link needed.","code.badLink":"Figma link expected: https://www.figma.com/design/<file>/… (Share → Copy link). Nothing was changed.","code.noFile":"File not identified: link it to the project. Nothing was changed.","code.wrongFile":"Wrong file: the target of {project} is {target}, this file is {file}. Nothing was changed.","code.thisProject":"this project","code.protected":"The target page is protected. Nothing was changed.","code.resetProtected":"The DS-Studio page is protected. Nothing was deleted.","code.quoted":"“{name}”","code.and":" and ","code.ownCollections.one":"its own collection {list}","code.ownCollections.other":"its own collections {list}","code.ownPage":"its own page “{name}”","code.foreign":"this file already has {parts}. DS-Studio doesn’t write into them, so the two design systems never get mixed.","code.refused":"Sync refused: {reason} Nothing was written.","code.typeMismatch":"{name}: {actual} in Figma, {expected} expected","code.aliasMissing":"{name}: alias {alias} not found","code.onlyButton":"{name}: the plugin only builds Button, document this component spec by hand","code.fontMissing":"Font “{fonts}” not available in Figma: Button set in Inter","code.noFont":"No usable font (neither the project’s font nor Inter).","code.variantKept":"Button: variant “{name}” kept, not in the version","code.when":"When: {text}","code.avoid":"Avoid: {text}","code.a11y":"Accessibility: {text}","code.unreadableProps":"unreadable properties","code.noSelection":"Select at least one layer, or untick sending the selection."}};
+// i18n:end
+let lang = 'fr';
+const tr = (key, vars) => {
+  const s = I18N[lang][key] || I18N.fr[key] || key;
+  return vars ? s.replace(/\{(\w+)\}/g, (all, k) => (k in vars ? String(vars[k]) : all)) : s;
+};
 const owned = (x) => x.getPluginData(MARK) === '1';
 const mark = (x) => x.setPluginData(MARK, '1');
 
@@ -34,7 +46,9 @@ function fileKeyOf(text) {
 
 figma.ui.onmessage = async (msg) => {
   try {
-    if (msg.type === 'init')
+    if (msg.type === 'lang') {
+      if (msg.lang === 'fr' || msg.lang === 'en') lang = msg.lang;
+    } else if (msg.type === 'init')
       figma.ui.postMessage({
         type: 'init',
         settings: (await figma.clientStorage.getAsync('settings')) || {},
@@ -42,10 +56,9 @@ figma.ui.onmessage = async (msg) => {
       });
     else if (msg.type === 'save-settings') await figma.clientStorage.setAsync('settings', msg.settings);
     else if (msg.type === 'link-file') {
-      if (figma.fileKey) throw new Error('Figma fournit déjà la clé de ce fichier : liaison inutile.');
+      if (figma.fileKey) throw new Error(tr('code.keyNative'));
       const key = fileKeyOf(msg.fileKey);
-      if (!key)
-        throw new Error('Lien Figma attendu : https://www.figma.com/design/<fichier>/… (Partager → Copier le lien). Rien n’a été modifié.');
+      if (!key) throw new Error(tr('code.badLink'));
       figma.root.setPluginData(LINK, key);
       figma.ui.postMessage({ type: 'file', file: fileInfo() });
     } else if (msg.type === 'transfer') figma.ui.postMessage({ type: 'transferred', report: await transfer(msg.payload, await receipt(msg.known)) });
@@ -73,10 +86,10 @@ async function receipt(known) {
 
 function guardFile(target, project) {
   const file = fileInfo();
-  if (!file.key) throw new Error('Fichier non identifié : le lier au projet. Rien n’a été modifié.');
+  if (!file.key) throw new Error(tr('code.noFile'));
   if (file.key !== target.fileKey)
-    throw new Error(`Mauvais fichier : la cible de ${project} est ${target.fileKey}, ce fichier est ${file.key}. Rien n’a été modifié.`);
-  if ((target.protectedPages || []).includes(target.page)) throw new Error('La page cible est protégée. Rien n’a été modifié.');
+    throw new Error(tr('code.wrongFile', { project, target: target.fileKey, file: file.key }));
+  if ((target.protectedPages || []).includes(target.page)) throw new Error(tr('code.protected'));
 }
 
 // Phrase d'explication si le fichier a déjà des collections ou une page de ces
@@ -85,12 +98,13 @@ async function foreign(names, pageName, known) {
   if (known) return null;
   const cols = (await figma.variables.getLocalVariableCollectionsAsync())
     .filter((x) => names.includes(x.name) && !owned(x))
-    .map((x) => `« ${x.name} »`);
+    .map((x) => tr('code.quoted', { name: x.name }));
   const page = figma.root.children.find((x) => x.name === pageName && !owned(x));
   const parts = [];
-  if (cols.length) parts.push(`${cols.length > 1 ? 'ses propres collections' : 'sa propre collection'} ${cols.join(' et ')}`);
-  if (page) parts.push(`sa propre page « ${page.name} »`);
-  return parts.length ? `ce fichier a déjà ${parts.join(' et ')}. DS-Studio n’écrit pas dedans pour ne pas mélanger les deux DS.` : null;
+  const and = tr('code.and');
+  if (cols.length) parts.push(tr(cols.length > 1 ? 'code.ownCollections.other' : 'code.ownCollections.one', { list: cols.join(and) }));
+  if (page) parts.push(tr('code.ownPage', { name: page.name }));
+  return parts.length ? tr('code.foreign', { parts: parts.join(and) }) : null;
 }
 
 async function transfer(p, known) {
@@ -99,7 +113,7 @@ async function transfer(p, known) {
 
   // 0. Collections et page du même nom que DS-Studio n'a pas créées : on n'y écrit pas.
   const refused = await foreign(p.collections.map((c) => c.name), p.target.page, known);
-  if (refused) throw new Error(`Transfert refusé : ${refused} Rien n’a été écrit.`);
+  if (refused) throw new Error(tr('code.refused', { reason: refused }));
   const collections = await figma.variables.getLocalVariableCollectionsAsync();
   let page = figma.root.children.find((x) => x.name === p.target.page);
 
@@ -126,7 +140,7 @@ async function transfer(p, known) {
     for (const spec of c.variables) {
       let v = present.find((x) => x.name === spec.name);
       if (v && v.resolvedType !== spec.type) {
-        report.skipped.push(`${c.name}/${spec.name} : ${v.resolvedType} dans Figma, ${spec.type} attendu`);
+        report.skipped.push(tr('code.typeMismatch', { name: `${c.name}/${spec.name}`, actual: v.resolvedType, expected: spec.type }));
         continue;
       }
       if (v) report.updated++;
@@ -146,7 +160,7 @@ async function transfer(p, known) {
       if (value && typeof value === 'object' && 'alias' in value) {
         const target = byName[`${value.collection}/${value.alias}`];
         if (target) v.setValueForMode(modeIds[mode], figma.variables.createVariableAlias(target));
-        else report.skipped.push(`${spec.name} : alias ${value.alias} introuvable`);
+        else report.skipped.push(tr('code.aliasMissing', { name: spec.name, alias: value.alias }));
       } else v.setValueForMode(modeIds[mode], value);
     }
 
@@ -160,7 +174,7 @@ async function transfer(p, known) {
   for (const doc of p.components || []) {
     if (doc.status !== 'figma') continue;
     if (doc.name === 'Button') await buildButton(page, doc, byName, p.fonts || [p.font], report);
-    else report.skipped.push(`${doc.name} : seul Button est construit par le plugin, fiche à documenter à la main`);
+    else report.skipped.push(tr('code.onlyButton', { name: doc.name }));
   }
   return report;
 }
@@ -169,12 +183,12 @@ async function transfer(p, known) {
 // ou nom connu si l'atelier a un reçu de transfert). Les autres pages et
 // collections ne sont jamais lues pour suppression.
 async function resetItems(target, known) {
-  guardFile(target, 'ce projet');
+  guardFile(target, tr('code.thisProject'));
   const collections = (await figma.variables.getLocalVariableCollectionsAsync()).filter(
     (c) => owned(c) || (known && NAMES.includes(c.name)),
   );
   const page = figma.root.children.find(owned) || (known ? figma.root.children.find((x) => x.name === target.page) : null) || null;
-  if (page && (target.protectedPages || []).includes(page.name)) throw new Error('La page DS-Studio est protégée. Rien n’a été supprimé.');
+  if (page && (target.protectedPages || []).includes(page.name)) throw new Error(tr('code.resetProtected'));
   if (page) await page.loadAsync();
   return { collections, page };
 }
@@ -245,12 +259,12 @@ async function pickFont(families, report) {
     for (const style of ['Semi Bold', 'SemiBold', 'Medium', 'Bold', 'Regular']) {
       const f = fonts.find((x) => x.fontName.family === fam && x.fontName.style === style);
       if (f) {
-        if (!wanted.includes(fam)) report.skipped.push(`Police « ${wanted.join(', ')} » absente de Figma : Button en Inter`);
+        if (!wanted.includes(fam)) report.skipped.push(tr('code.fontMissing', { fonts: wanted.join(', ') }));
         await figma.loadFontAsync(f.fontName);
         return f.fontName;
       }
     }
-  throw new Error('Aucune police utilisable (ni la police du projet, ni Inter).');
+  throw new Error(tr('code.noFont'));
 }
 
 function styleButton(comp, variant, state, vars, font) {
@@ -317,7 +331,7 @@ async function buildButton(page, doc, vars, family, report) {
         styleButton(comp, variant, state, vars, font);
         nodes.push(comp);
       }
-  for (const name of existing.keys()) report.skipped.push(`Button : variante « ${name} » conservée, absente de la version`);
+  for (const name of existing.keys()) report.skipped.push(tr('code.variantKept', { name }));
   if (!set) {
     const right = page.children.reduce((m, n) => Math.max(m, n.x + n.width), 0);
     set = figma.combineAsVariants(nodes, page);
@@ -335,11 +349,12 @@ async function buildButton(page, doc, vars, family, report) {
     n.y = 24 + Math.floor(i / states) * h;
   });
   set.resizeWithoutConstraints(24 + states * w, 24 + Math.ceil(nodes.length / states) * h);
+  // shortcut: description du Button dans la langue du plugin, relue telle quelle comme role ; revoir si l'app découpe la description
   set.description = [
     doc.role,
-    doc.use && `Quand : ${doc.use}`,
-    doc.avoid && `Éviter : ${doc.avoid}`,
-    doc.a11y && `Accessibilité : ${doc.a11y}`,
+    doc.use && tr('code.when', { text: doc.use }),
+    doc.avoid && tr('code.avoid', { text: doc.avoid }),
+    doc.a11y && tr('code.a11y', { text: doc.a11y }),
   ]
     .filter(Boolean)
     .join('\n');
@@ -373,7 +388,7 @@ async function readComponents() {
           else ignored.push(`${clean} (${def.type.toLowerCase()})`);
         }
       } catch (e) {
-        ignored.push('propriétés illisibles');
+        ignored.push(tr('code.unreadableProps'));
       }
       const root = n.type === 'COMPONENT_SET' ? n.defaultVariant || n.children[0] : n;
       const ids = new Set();
@@ -398,7 +413,7 @@ async function readComponents() {
 // 3 niveaux sous la sélection. Demandé seulement si Romain a coché l'envoi.
 async function readSelection() {
   const selection = figma.currentPage.selection;
-  if (!selection.length) throw new Error('Sélectionner au moins un calque, ou décocher l’envoi de la sélection.');
+  if (!selection.length) throw new Error(tr('code.noSelection'));
   const names = new Map();
   const variableName = async (alias) => {
     const id = alias && alias.id;

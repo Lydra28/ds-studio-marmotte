@@ -1,0 +1,25 @@
+---
+// Confirmation de l'adresse par le lien du mail, commune aux deux langues
+// (pages/compte/verifier.astro, pages/en/account/verify.astro) ; script :
+// scripts/verifier.ts.
+import Base from '../../layouts/Base.astro';
+import { API } from '../../lib/site';
+import { langOfPath, pathFor, t } from '../../lib/i18n';
+
+const lang = langOfPath(Astro.url.pathname);
+---
+
+<Base title={t(lang, 'site.verify.title')}>
+  <h1>{t(lang, 'site.verify.heading')}</h1>
+  <div data-verify={API}>
+    <p class="message" data-message role="status" aria-live="polite">{t(lang, 'site.verify.pending')}</p>
+    <div class="actions" data-next hidden>
+      <a class="button primary" href={pathFor(lang, '/compte/')}>{t(lang, 'site.account.login')}</a>
+      <a class="button" href={pathFor(lang, '/telecharger/')}>{t(lang, 'site.foot.downloadApp')}</a>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import '../../scripts/verifier.ts';
+</script>

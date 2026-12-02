@@ -1,6 +1,9 @@
 ---
 import Base from '../layouts/Base.astro';
-import { euros, loadCatalog } from '../lib/site';
+import { loadCatalog } from '../lib/site';
+import { eur } from '../lib/i18n';
+
+const euros = (cents: number) => eur('fr', cents);
 
 const c = await loadCatalog();
 ---

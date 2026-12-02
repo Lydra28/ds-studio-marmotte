@@ -1,5 +1,6 @@
 import { hexToOklch } from './palette.js';
 import { isAlias, isTokenKey, type Change, type TokenSet } from './model.js';
+import { t, tn } from './i18n.js';
 
 // Couche sémantique proposée (recette du 2026-11-09, option b de Romain) : un
 // dépôt structuré mais « à plat » (`--canvas: #0B0B0C`) garde ses noms de rôle,
@@ -60,7 +61,7 @@ export function proposeSemanticLayer(set: TokenSet): SemanticProposal {
     } else candidates.push({ key, hex });
   }
   if (!candidates.length) {
-    notes.push('Rien à proposer : les couleurs sont déjà rangées en palette (primitives) et en rôles (tokens sémantiques).');
+    notes.push(t('semantic.nothing'));
     return { changes: [], primitives: [], moved: [], notes };
   }
 
@@ -93,10 +94,11 @@ export function proposeSemanticLayer(set: TokenSet): SemanticProposal {
     moved.push({ key: c.key, to });
   }
   notes.push(
-    `${moved.length} couleur(s) de rôle passée(s) en tokens sémantiques, ${created.size} primitive(s) de palette créée(s)` +
-      (palette.size ? `, ${palette.size} primitive(s) déjà là réutilisée(s)` : '') +
-      '. Couleurs seulement : espacements et typographie restent tels quels.',
+    tn('semantic.moved', moved.length) +
+      tn('semantic.created', created.size) +
+      (palette.size ? tn('semantic.reused', palette.size) : '') +
+      t('semantic.colorsOnly'),
   );
-  if (skipped) notes.push(`${skipped} couleur(s) laissée(s) telles quelles : plus de cran libre dans leur famille.`);
+  if (skipped) notes.push(tn('semantic.skipped', skipped));
   return { changes: [...adds, ...moves], primitives: [...created.values()], moved, notes };
 }

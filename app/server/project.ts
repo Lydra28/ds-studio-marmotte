@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { projectSchema, type Project } from '../shared/project.js';
 import { atomicWrite, readPrivate } from './files.js';
 import { StudioError } from './store.js';
+import { t } from '../shared/i18n.js';
 
 export class ProjectStore {
   private queue: Promise<unknown> = Promise.resolve();
@@ -21,7 +22,7 @@ export class ProjectStore {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT')
         return { project: projectSchema.parse({}), base: '' };
       throw new StudioError(
-        'Brief privé invalide ou inaccessible. Original préservé ; le mode tokens reste disponible.',
+        t('server.project.briefInvalid'),
         500,
       );
     }
@@ -31,7 +32,7 @@ export class ProjectStore {
       const current = await this.read();
       if (current.base !== base)
         throw new StudioError(
-          'Brief modifié dans un autre onglet : recharger le brief avant de le modifier.',
+          t('server.project.briefChanged'),
           409,
         );
       const validated = projectSchema.parse(project);

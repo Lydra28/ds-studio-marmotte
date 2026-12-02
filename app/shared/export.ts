@@ -1,4 +1,5 @@
 import { cssName, cssValue, isAlias, aliasTarget, type TokenSet, type TokenValue } from './model.js';
+import { t } from './i18n.js';
 
 // Export du jeu vers le code d'un site : noms renommés comme dans le code
 // (« bg/ » → « color/bg/ »), alias en var(), mode mobile en media query.
@@ -94,7 +95,7 @@ export function exportTailwind(set: TokenSet, target: Naming, header: string) {
     })
     .filter(Boolean);
   return (
-    exportCss(set, target, `${header} · à importer après @import "tailwindcss";`) +
+    exportCss(set, target, t('export.tailwindHeader', { header })) +
     `\n@theme inline {\n${theme.join('\n')}\n}\n`
   );
 }

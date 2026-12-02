@@ -1,0 +1,41 @@
+---
+// /en/legal-notice/ (i18n/routes.json) : traduction fidèle de
+// pages/mentions-legales.astro, qui fait foi (clause de langue en tête).
+import Base from '../../layouts/Base.astro';
+import { pathFor, t } from '../../lib/i18n';
+---
+
+<Base title="Legal Notice">
+  <div class="prose">
+    <h1>Legal Notice</h1>
+    <p class="legal-lang">
+      This English version is provided for convenience. The French version (<a href={pathFor('fr', '/mentions-legales/')} lang="fr"
+        >{t('fr', 'site.foot.legalNotice')}</a
+      >) is the legally binding one; in case of discrepancy, it prevails.
+    </p>
+    <h2>Publisher</h2>
+    <p>
+      Romain Aubert, sole trader (micro-enterprise), SIREN 103 676 979.<br />
+      Address: 7 T route de Carignan, 33360 Latresne, France.<br />
+      Contact: <a href="mailto:design.sys.studio@gmail.com">design.sys.studio@gmail.com</a>.<br />
+      Publication director: Romain Aubert.
+    </p>
+    <h2>VAT</h2>
+    <p>VAT not applicable, article 293 B of the French General Tax Code (CGI).</p>
+    <h2>Consumer mediation</h2>
+    <p>
+      CM2C (<span lang="fr">Centre de la médiation de la consommation de conciliateurs de justice</span>), 49 rue de Ponthieu, 75008 Paris;{/* i18n-ignore : nom officiel */}
+      <a href="https://www.cm2c.net">www.cm2c.net</a>, <a href="mailto:contact@cm2c.net">contact@cm2c.net</a>.
+    </p>
+    <h2>Hosting</h2>
+    <p>
+      Site: Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, United States.<br />
+      Account server: Render Services, Inc., 525 Brannan Street Ste 300, San Francisco, CA 94107, United States.
+    </p>
+    <h2>Intellectual property</h2>
+    <p>
+      The DS-Studio name, the Lenny mascot and the content of this site belong to the publisher. The app’s code is
+      published under the MIT licence.
+    </p>
+  </div>
+</Base>

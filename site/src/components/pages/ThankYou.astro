@@ -1,0 +1,18 @@
+---
+// Retour d'un paiement Stripe réussi, commun aux deux langues
+// (pages/merci.astro, pages/en/thank-you.astro).
+import Base from '../../layouts/Base.astro';
+import { langOfPath, pathFor, t } from '../../lib/i18n';
+
+const lang = langOfPath(Astro.url.pathname);
+---
+
+<Base title={t(lang, 'site.thanks.title')}>
+  <h1>{t(lang, 'site.thanks.heading')}</h1>
+  <p class="message ok">{t(lang, 'site.thanks.ok')}</p>
+  <p>{t(lang, 'site.thanks.app')}</p>
+  <div class="actions">
+    <a class="button primary" href={pathFor(lang, '/compte/')}>{t(lang, 'site.thanks.account')}</a>
+    <a class="button" href={pathFor(lang, '/telecharger/')}>{t(lang, 'site.foot.downloadApp')}</a>
+  </div>
+</Base>

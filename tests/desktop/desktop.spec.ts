@@ -4,6 +4,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { resolveUpdateConfig } from '../../desktop/update-config.mjs';
+import { updateReason } from '../../app/server/desktop.js';
 
 // Fumée de l'app desktop : serveur embarqué, projets d'un dossier jetable,
 // réglages isolés, port de test (4312). Aucune clé : OpenRouter et GitHub coupés.
@@ -50,6 +51,8 @@ test('app desktop : ouvre l’atelier, un projet, puis rend le port en quittant'
       DS_STUDIO_PROJECTS: projects,
       DS_STUDIO_USER_DATA: path.join(temp, 'reglages'),
       DS_STUDIO_DESKTOP_PORT: String(PORT),
+      // Textes vérifiés en français ; la langue du système du runner (anglais en CI) ne joue pas.
+      DS_STUDIO_LANG: 'fr',
       DS_STUDIO_API_URL: 'http://127.0.0.1:9',
       GITHUB_TOKEN: '',
     },
@@ -73,7 +76,7 @@ test('app desktop : ouvre l’atelier, un projet, puis rend le port en quittant'
       expect(['idle', 'checking', 'downloading', 'up-to-date', 'error']).toContain(settings.update?.status);
     } else {
       expect(settings.update?.status).toBe('disabled');
-      expect(settings.update?.reason).toBe(updates.reason);
+      expect(settings.update?.reason).toBe(updateReason(updates.reason));
     }
     expect(JSON.stringify(settings)).not.toMatch(/sk-|ghp_|OPENROUTER|GITHUB_TOKEN/);
     // Premier lancement : la pop-in d'accueil (Onboarding.tsx) couvre l'atelier
@@ -88,7 +91,7 @@ test('app desktop : ouvre l’atelier, un projet, puis rend le port en quittant'
     if (updates.enabled) {
       await expect(page.getByRole('button', { name: 'Rechercher une mise à jour' })).toBeVisible();
     } else {
-      await expect(page.getByText(updates.reason ?? '')).toBeVisible();
+      await expect(page.getByText(updateReason(updates.reason) ?? '')).toBeVisible();
     }
     await page.getByRole('button', { name: '← Retour' }).click();
     await page.getByRole('button', { name: /Marmotte r\d+/ }).click();

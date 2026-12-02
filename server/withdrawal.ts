@@ -18,8 +18,10 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { body, requireAccount, sessionClient } from './auth.js';
 import { ApiError, clock, type Deps } from './core.js';
+import type { ServerKey } from './i18n.js';
 import { addCredits } from './credits.js';
 import type { Db, Tx } from './db.js';
+import { dateTime, longDate, money, moneyExact, tr, type Lang } from './i18n.js';
 
 export const WITHDRAWAL_DAYS = 14;
 /** Délai légal de remboursement après la déclaration. */
@@ -42,12 +44,15 @@ const plusMonth = (d: Date) => {
   x.setUTCMonth(x.getUTCMonth() + 1);
   return x;
 };
-const eur = (c: number) => (c / 100).toFixed(2).replace('.', ',') + ' €';
-const when = (d: Date) => d.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Paris' });
-const day = (d: Date) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' });
+// Montants et dates de l'heure de Paris, dans la langue voulue (le mail à
+// l'admin et admin:ui restent en français).
+const eur = (c: number, lang: Lang = 'fr') => moneyExact(c, 'EUR', lang);
+const day = (d: Date, lang: Lang = 'fr') => longDate(d, lang, 'Europe/Paris');
 
-export const purchaseLabel = (p: Pick<PurchaseRow, 'kind' | 'amount_cents' | 'purchased_at'>) =>
-  `${p.kind === 'pro' ? 'Abonnement DS-Studio Pro' : `Recharge de crédits de ${eur(p.amount_cents)}`} du ${day(new Date(p.purchased_at))}`;
+export const purchaseLabel = (p: Pick<PurchaseRow, 'kind' | 'amount_cents' | 'purchased_at'>, lang: Lang = 'fr') => {
+  const date = day(new Date(p.purchased_at), lang);
+  return p.kind === 'pro' ? tr(lang, 'server.withdrawal.labelPro', { date }) : tr(lang, 'server.withdrawal.labelCredits', { amount: eur(p.amount_cents, lang), date });
+};
 
 /** Montant à rembourser si la personne se rétracte maintenant : ce qui n'a pas servi. */
 export function refundFor(p: Pick<PurchaseRow, 'kind' | 'amount_cents' | 'purchased_at'>, creditCents: number, now: Date) {
@@ -59,7 +64,7 @@ export function refundFor(p: Pick<PurchaseRow, 'kind' | 'amount_cents' | 'purcha
 }
 
 /** Achats de moins de 14 jours sans rétractation, avec ce qui serait remboursé. */
-export async function withdrawable(db: Pick<Db, 'query'>, accountId: string, now: Date) {
+export async function withdrawable(db: Pick<Db, 'query'>, accountId: string, now: Date, lang: Lang = 'fr') {
   const { rows } = await db.query<PurchaseRow & { credit_cents: number }>(
     `SELECT p.*, a.credit_cents FROM purchases p JOIN accounts a ON a.id = p.account_id
       WHERE p.account_id = $1 AND p.withdrawn_at IS NULL AND p.purchased_at > $2
@@ -69,7 +74,7 @@ export async function withdrawable(db: Pick<Db, 'query'>, accountId: string, now
   return rows.map((p) => ({
     id: Number(p.id),
     kind: p.kind,
-    label: purchaseLabel(p),
+    label: purchaseLabel(p, lang),
     amountCents: p.amount_cents,
     purchasedAt: new Date(p.purchased_at).toISOString(),
     until: new Date(new Date(p.purchased_at).getTime() + WITHDRAWAL_DAYS * DAY).toISOString(),
@@ -88,7 +93,11 @@ export async function recordPurchase(tx: Tx, m: { accountId: string; kind: 'cred
 export type WithdrawResult = { purchaseId: number; label: string; refundCents: number; receivedAt: string; refundBy: string; kind: 'credits' | 'pro' };
 
 /** Enregistre la déclaration : achat marqué, solde ou inclus coupé, montant figé. */
-export async function withdraw(db: Db, m: { accountId: string; purchaseId: number; name: string; now: Date }): Promise<WithdrawResult> {
+/** `label` dans la langue `lang` (celle du compte), `labelFr` pour le mail à l'admin. */
+export async function withdraw(
+  db: Db,
+  m: { accountId: string; purchaseId: number; name: string; now: Date; lang?: Lang },
+): Promise<WithdrawResult & { labelFr: string }> {
   return db.transaction(async (tx) => {
     const { rows } = await tx.query<PurchaseRow & { credit_cents: number }>(
       `SELECT p.*, a.credit_cents FROM purchases p JOIN accounts a ON a.id = p.account_id
@@ -96,10 +105,10 @@ export async function withdraw(db: Db, m: { accountId: string; purchaseId: numbe
       [m.purchaseId, m.accountId],
     );
     const p = rows[0];
-    if (!p) throw new ApiError('Achat introuvable sur ce compte.', 404);
-    if (p.withdrawn_at) throw new ApiError('Rétractation déjà reçue pour cet achat.', 409);
+    if (!p) throw new ApiError('server.withdrawal.notFound', 404);
+    if (p.withdrawn_at) throw new ApiError('server.withdrawal.already', 409);
     const until = new Date(p.purchased_at).getTime() + WITHDRAWAL_DAYS * DAY;
-    if (m.now.getTime() > until) throw new ApiError(`Délai de ${WITHDRAWAL_DAYS} jours dépassé pour cet achat.`, 409);
+    if (m.now.getTime() > until) throw new ApiError('server.withdrawal.late', 409, { days: WITHDRAWAL_DAYS });
     const refund = refundFor(p, Number(p.credit_cents), m.now);
     await tx.query('UPDATE purchases SET withdrawn_at = $2, withdrawal_name = $3, refund_cents = $4 WHERE id = $1', [p.id, m.now, m.name, refund]);
     if (p.kind === 'credits' && refund > 0)
@@ -129,7 +138,8 @@ export async function withdraw(db: Db, m: { accountId: string; purchaseId: numbe
     return {
       purchaseId: Number(p.id),
       kind: p.kind,
-      label: purchaseLabel(p),
+      label: purchaseLabel(p, m.lang),
+      labelFr: purchaseLabel(p),
       refundCents: refund,
       receivedAt: m.now.toISOString(),
       refundBy: new Date(m.now.getTime() + REFUND_DAYS * DAY).toISOString(),
@@ -167,7 +177,7 @@ export async function markRefunded(db: Pick<Db, 'query'>, purchaseId: number, no
 
 const withdrawBody = z.object({
   purchaseId: z.number().int().positive(),
-  name: z.string().trim().min(2, 'Nom requis.').max(120),
+  name: z.string().trim().min(2, 'server.withdrawal.nameRequired' satisfies ServerKey).max(120),
 });
 
 export function withdrawalRoutes(deps: Deps) {
@@ -180,52 +190,66 @@ export function withdrawalRoutes(deps: Deps) {
   // final du 2026-11-18, n° 3).
   const siteOnly = async (c: Context) => {
     const me = await account(c);
-    if ((await clientOf(c)) !== 'site') throw new ApiError('Rétractation depuis la page Compte du site seulement.', 403);
+    if ((await clientOf(c)) !== 'site') throw new ApiError('server.withdrawal.siteOnly', 403);
     return me;
   };
 
   app.get('/withdrawals', async (c) => {
     const me = await siteOnly(c);
-    return c.json({ days: WITHDRAWAL_DAYS, email: me.email, purchases: await withdrawable(deps.db, me.id, now()) });
+    return c.json({ days: WITHDRAWAL_DAYS, email: me.email, purchases: await withdrawable(deps.db, me.id, now(), me.lang) });
   });
 
   app.post('/withdraw', async (c) => {
     const me = await siteOnly(c);
     const input = await body(c, withdrawBody);
-    const r = await withdraw(deps.db, { accountId: me.id, purchaseId: input.purchaseId, name: input.name, now: now() });
-    const received = when(new Date(r.receivedAt));
+    // Accusé dans la langue du compte (celle de la page qui déclare).
+    const lang = me.lang;
+    const { labelFr, ...r } = await withdraw(deps.db, { accountId: me.id, purchaseId: input.purchaseId, name: input.name, now: now(), lang });
+    const received = dateTime(new Date(r.receivedAt), lang);
     const refund =
       r.refundCents > 0
-        ? `Montant remboursé : ${eur(r.refundCents)} (${r.kind === 'pro' ? 'part du mois restant' : 'crédits non utilisés'}), sur le moyen de paiement de l’achat, au plus tard le ${day(new Date(r.refundBy))}.`
-        : `Montant remboursé : 0 € (${r.kind === 'pro' ? 'mois écoulé' : 'crédits déjà utilisés'}).`;
+        ? tr(lang, 'mail.withdrawal.refund', {
+            amount: eur(r.refundCents, lang),
+            why: tr(lang, r.kind === 'pro' ? 'mail.withdrawal.whyPro' : 'mail.withdrawal.whyCredits'),
+            date: day(new Date(r.refundBy), lang),
+          })
+        : tr(lang, 'mail.withdrawal.refundNone', {
+            amount: money(0, 'EUR', lang),
+            why: tr(lang, r.kind === 'pro' ? 'mail.withdrawal.whyProNone' : 'mail.withdrawal.whyCreditsNone'),
+          });
     // Accusé de réception sur un support durable (mail), sans délai. La
     // déclaration est déjà enregistrée : un mail en échec est signalé, pas perdu.
     let mailed = true;
     try {
       await deps.mailer.send({
         to: me.email,
-        subject: 'DS-Studio : accusé de réception de votre rétractation',
-        text:
-          `Bonjour ${input.name},\n\nNous avons reçu votre rétractation le ${received} pour : ${r.label}.\n\n${refund}\n` +
-          (r.kind === 'pro' ? '\nL’abonnement Pro est résilié sans renouvellement, et son usage inclus est arrêté.\n' : '') +
-          `\nRomain Aubert, DS-Studio`,
+        subject: tr(lang, 'mail.withdrawal.subject'),
+        text: tr(lang, 'mail.withdrawal.body', {
+          name: input.name,
+          received,
+          label: r.label,
+          refund,
+          pro: r.kind === 'pro' ? `\n${tr(lang, 'mail.withdrawal.pro')}\n` : '',
+        }),
       });
     } catch (e) {
       mailed = false;
       deps.report?.(e);
     }
+    // Mail à l'admin (Romain) : toujours en français.
     if (deps.adminEmail) {
+      const receivedFr = dateTime(new Date(r.receivedAt), 'fr');
       try {
         await deps.mailer.send({
           to: deps.adminEmail,
-          subject: `DS-Studio : rétractation à rembourser (${eur(r.refundCents)})`,
+          subject: `DS-Studio : rétractation à rembourser (${eur(r.refundCents)})`, // i18n-ignore : mail à l'admin
           text:
-            `Rétractation reçue le ${received}.\nCompte : ${me.email}\nNom déclaré : ${input.name}\nAchat : ${r.label}\n` +
-            `À rembourser : ${eur(r.refundCents)} avant le ${day(new Date(r.refundBy))}.\n\n` +
+            `Rétractation reçue le ${receivedFr}.\nCompte : ${me.email}\nNom déclaré : ${input.name}\nAchat : ${labelFr}\n` + // i18n-ignore : mail à l'admin
+            `À rembourser : ${eur(r.refundCents)} avant le ${day(new Date(r.refundBy))}.\n\n` + // i18n-ignore : mail à l'admin
             `Stripe → Clients → ${me.email} → le paiement → Rembourser (montant partiel si besoin).` +
-            (r.kind === 'pro' ? ' Puis l’abonnement → Annuler l’abonnement → Immédiatement.' : '') +
-            `\nEnsuite : npm run admin:ui → Rétractations → Remboursé.` +
-            (mailed ? '' : '\n\nATTENTION : l’accusé de réception au client n’est pas parti, l’envoyer à la main.'),
+            (r.kind === 'pro' ? ' Puis l’abonnement → Annuler l’abonnement → Immédiatement.' : '') + // i18n-ignore : mail à l'admin
+            `\nEnsuite : npm run admin:ui → Rétractations → Remboursé.` + // i18n-ignore : mail à l'admin
+            (mailed ? '' : '\n\nATTENTION : l’accusé de réception au client n’est pas parti, l’envoyer à la main.'), // i18n-ignore : mail à l'admin
         });
       } catch (e) {
         deps.report?.(e);

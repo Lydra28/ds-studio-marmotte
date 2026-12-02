@@ -28,45 +28,23 @@ export function loadCatalog(): Promise<Catalog> {
     const file = process.env.SITE_CATALOG_FILE;
     if (file) return JSON.parse(readFileSync(file, 'utf8')) as Catalog;
     const res = await fetch(`${API}/v1/billing/catalog`);
-    if (!res.ok) throw new Error(`Catalogue illisible (${res.status}) sur ${API} : prix non publiés, build arrêté.`);
+    // Message de build pour Romain, jamais affiché sur le site.
+    if (!res.ok) throw new Error(`Catalogue illisible (${res.status}) sur ${API} : prix non publiés, build arrêté.`); // i18n-ignore
     return (await res.json()) as Catalog;
   })();
   return cached;
 }
 
-export const euros = (cents: number) =>
-  cents % 100 === 0
-    ? `${cents / 100} €`
-    : `${(cents / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
-
 // Fichiers à nom fixe poussés par release.yml à chaque version (lot 7) ;
-// `icon` : logo pixel du système (components/PixelIcon.astro) ; `command` :
-// commande à lancer au premier lancement, affichée sous la note.
+// `icon` : logo pixel du système (components/PixelIcon.astro), aussi clé de
+// ses textes (`site.installer.<icon>.detail` et `.note` de i18n/*/site.json) ;
+// `command` : commande à lancer au premier lancement, affichée sous la note.
 export const INSTALLERS = [
-  {
-    os: 'Windows',
-    icon: 'windows',
-    file: 'DS-Studio-Setup.exe',
-    detail: 'Windows 10 ou 11, 64 bits.',
-    note: 'L’installateur n’est pas encore signé : Windows affiche « Windows a protégé votre ordinateur ». Cliquer « Informations complémentaires », puis « Exécuter quand même ».',
-  },
-  {
-    os: 'macOS',
-    icon: 'apple',
-    file: 'DS-Studio.dmg',
-    detail: 'Mac à puce Apple (M1 et suivants).',
-    // App non signée téléchargée : macOS la dit « endommagée », sans bouton
-    // pour l'ouvrir quand même ; le clic droit → Ouvrir ne marche plus depuis
-    // macOS 15. Retirer la quarantaine (2026-11-16, pas encore essayé sur un
-    // vrai Mac : references/pieges.md du projet).
-    note: 'L’app n’est pas encore signée par Apple : sans cette étape, macOS indique que « DS-Studio est endommagé » ou qu’il ne peut pas le vérifier. Après l’avoir glissée dans le dossier Applications, lancer la commande ci-dessous dans le Terminal, puis ouvrir DS-Studio. Les mises à jour automatiques arriveront avec la signature.',
-    command: 'xattr -cr /Applications/DS-Studio.app',
-  },
-  {
-    os: 'Linux',
-    icon: 'linux',
-    file: 'DS-Studio.AppImage',
-    detail: 'AppImage 64 bits, sans installation.',
-    note: 'Rendre le fichier exécutable (clic droit → Propriétés → Autoriser l’exécution, ou chmod +x DS-Studio.AppImage), puis le lancer.',
-  },
+  { os: 'Windows', icon: 'windows', file: 'DS-Studio-Setup.exe' },
+  // App non signée téléchargée : macOS la dit « endommagée », sans bouton
+  // pour l'ouvrir quand même ; le clic droit → Ouvrir ne marche plus depuis
+  // macOS 15. Retirer la quarantaine (2026-11-16, pas encore essayé sur un
+  // vrai Mac : references/pieges.md du projet).
+  { os: 'macOS', icon: 'apple', file: 'DS-Studio.dmg', command: 'xattr -cr /Applications/DS-Studio.app' },
+  { os: 'Linux', icon: 'linux', file: 'DS-Studio.AppImage' },
 ] as const;

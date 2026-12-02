@@ -13,7 +13,7 @@ import {
   type TokenValue,
 } from '../shared/model.js';
 import { runRules } from '../shared/rules.js';
-import { RETAKE_PATH } from '../shared/repo-rewrite.js';
+import { retakePath } from '../shared/repo-rewrite.js';
 import type { ComponentDoc } from '../shared/components.js';
 import {
   accept,
@@ -54,6 +54,7 @@ import { PreviewGap, previewSrc, previewUnfit, ScreenPicker, type Screen } from 
 import CompareView from './Compare.js';
 import History from './History.js';
 import { ChangesDialog, Corrections, DiffDialog, ExportDialog, FigmaDialog } from './Panels.js';
+import { t, tn } from '../shared/i18n.js';
 
 const devices = [
   { label: '320', width: 320 },
@@ -115,7 +116,7 @@ export default function App() {
   useEffect(() => {
     bootstrap().then(setBoot).catch((e) => setBootError(e.message));
   }, []);
-  if (!boot) return <p className="loading" role="alert">{bootError || 'Chargement…'}</p>;
+  if (!boot) return <p className="loading" role="alert">{bootError || t('app.loading')}</p>;
   const back = () => (history.length > 1 ? history.back() : go());
   if (page === 'settings') return <SettingsPage onBack={back} />;
   if (page === 'account') return <AccountPage onBack={back} welcome={boot.multi} />;
@@ -143,10 +144,18 @@ type Published = { revision: number; result: GithubResult };
 // `untaken` (variables du dépôt jamais reprises, recette du 2026-11-17).
 const untakenText = (summary?: RepoPrSummary) => {
   const n = summary?.untaken ?? 0;
-  return n
-    ? ` ${n} variable(s) du dépôt jamais reprise(s) dans l’atelier, laissée(s) telle(s) quelle(s) dans le code. Pour les reprendre : ${RETAKE_PATH}.`
-    : '';
+  return n ? tn('app.untaken', n, { path: retakePath() }) : '';
 };
+
+// Résumé de la PR qui modifie le code (projet lu dans un dépôt, G5).
+const prSummary = (s: RepoPrSummary) =>
+  t('app.pr.summary', {
+    files: tn('app.pr.files', s.files),
+    written: tn('app.pr.written', s.written),
+    changed: tn('app.pr.changed', s.changed),
+    added: tn('app.pr.added', s.added),
+    skipped: tn('app.pr.skipped', s.skipped),
+  });
 
 function Workspace({
   slug,
@@ -456,7 +465,7 @@ function Workspace({
     const users = draftSet && !checked ? referrers(draftSet, key) : [];
     if (users.length) {
       setNotice('');
-      setError(`${key} est utilisé par ${users.join(', ')} : changer ces alias avant de le retirer.`);
+      setError(t('app.usedBy', { key, users: users.join(', ') }));
       return;
     }
     setError('');
@@ -471,13 +480,14 @@ function Workspace({
   // Proposition de l'assistant : chaque changement rejoint le brouillon.
   // Le lot est d'abord essayé en entier sur le brouillon (alias, retraits) :
   // refusé, rien n'entre dans le brouillon. Rend false si refusé.
-  const draftChanges = (list: Change[], from = 'de Lenny') => {
+  // `from` : origine déjà traduite, insérée dans « {n} changements {from} … ».
+  const draftChanges = (list: Change[], from = t('app.from.lenny')) => {
     if (draftSet) {
       try {
         applyChanges(draftSet, list);
       } catch (e) {
         setNotice('');
-        setError(`Changements ${from} refusés sur le brouillon : ${(e as Error).message}`);
+        setError(t('app.draftRefused', { from, message: (e as Error).message }));
         return false;
       }
     }
@@ -487,7 +497,7 @@ function Workspace({
       else if (c.op === 'remove') remove(c.key, true);
       else saveComponent(c.name, c.component);
     }
-    setNotice(`${list.length} changement(s) ${from} mis en brouillon : relire le diff avant de valider.`);
+    setNotice(tn('app.drafted', list.length, { from }));
     return true;
   };
   const reviewDrafts = () =>
@@ -504,8 +514,8 @@ function Workspace({
       }
       setProposal(undefined);
       announce(slug);
-      setNotice(`Révision ${next.revision} enregistrée. Annulable depuis l’historique.`);
-      celebrate('Enregistré, bien joué !');
+      setNotice(t('app.saved', { revision: next.revision }));
+      celebrate(t('app.cheer.saved'));
     });
   // Jeu figé d'une version, ou jeu vide (même modes) pour la toute première.
   const versionSet = async (revision?: number): Promise<TokenSet> =>
@@ -514,22 +524,22 @@ function Workspace({
     run(async () => {
       const last = versions.find((v) => v.revision < state!.revision);
       const target = config?.figma
-        ? `Le transfert appliquera ces changements au fichier Figma (page « ${config.figma.page} »).`
-        : 'Aucune cible Figma pour ce projet : accepter fige la version, rien n’est envoyé dans Figma.';
+        ? t('app.accept.figmaTarget', { page: config.figma.page })
+        : t('app.accept.noFigma');
       // État relu à l'ouverture : la connexion GitHub a pu changer depuis le lancement.
       const gh = config?.github ? await getGithub().catch(() => null) : null;
       const connected = gh ? gh.pro && gh.status === 'connected' : github;
       const code = config?.github
         ? connected
           ? config.github.source === 'repo'
-            ? ` La pull request DS-Studio de ${config.github.repo} (branche ds-studio/design-system) sera ouverte ou mise à jour : le code est réécrit d’après la dernière lecture du dépôt ; rien n’arrive sur ${config.github.base} sans votre merge.`
-            : ` Une pull request sera ouverte sur ${config.github.repo} (branche ds-studio/v${state!.revision}) ; rien n’arrive sur ${config.github.base} sans votre merge.`
-          : ' GitHub n’est pas connecté (Réglages → GitHub) : la pull request ne sera pas ouverte.'
+            ? t('app.accept.repoPr', { repo: config.github.repo, base: config.github.base })
+            : t('app.accept.tokensPr', { repo: config.github.repo, revision: state!.revision, base: config.github.base })
+          : t('app.accept.githubOff')
         : '';
       setComparison({
         title: last !== undefined
-          ? `Accepter r${state!.revision} · comparée à v${last.revision}`
-          : `Accepter r${state!.revision} · première version`,
+          ? t('app.accept.title', { revision: state!.revision, last: last.revision })
+          : t('app.accept.titleFirst', { revision: state!.revision }),
         hint: target + code,
         patches: diff(await versionSet(last?.revision), state!.set),
         accept: true,
@@ -538,8 +548,11 @@ function Workspace({
   const compareVersions = (revision: number, previous?: number) =>
     run(async () => {
       setComparison({
-        title: previous !== undefined ? `v${revision} comparée à v${previous}` : `v${revision} · première version`,
-        hint: previous !== undefined ? `Ce qui a changé entre v${previous} et v${revision}.` : 'Tout le contenu de la première version.',
+        title:
+          previous !== undefined
+            ? t('app.compare.title', { revision, previous })
+            : t('app.compare.titleFirst', { revision }),
+        hint: previous !== undefined ? t('app.compare.hint', { previous, revision }) : t('app.compare.hintFirst'),
         patches: diff(await versionSet(previous), await versionSet(revision)),
         accept: false,
       });
@@ -549,12 +562,14 @@ function Workspace({
       const v = await accept(state!.revision);
       setComparison(undefined);
       if (v.github) setPublished({ revision: v.revision, result: v.github });
-      celebrate(`v${v.revision} figée, bravo !`);
+      celebrate(t('app.cheer.accepted', { revision: v.revision }));
       setVersions(await getVersions());
       setNotice(
-        `Version v${v.revision} acceptée (empreinte ${v.hash.slice(0, 8)})` +
-          (v.findings ? `, ${v.findings} écart(s) encore signalé(s)` : '') +
-          '. Pour l’envoyer dans Figma : plugin DS-Studio dans le fichier cible (bouton Figma).',
+        t('app.accepted', {
+          revision: v.revision,
+          hash: v.hash.slice(0, 8),
+          findings: v.findings ? tn('app.acceptedFindings', v.findings) : '',
+        }),
       );
     });
   const importFile = (f: File) =>
@@ -564,7 +579,7 @@ function Workspace({
     });
 
   if (!state || !draftSet)
-    return <p className="loading" role="alert">{stateError || error || 'Chargement…'}</p>;
+    return <p className="loading" role="alert">{stateError || error || t('app.loading')}</p>;
   const name = config?.name ?? '…';
   const accepted = versions.find((v) => v.revision === state.revision);
   return (
@@ -585,8 +600,8 @@ function Workspace({
           findings.length ? (
             <button
               className="tab-badge warn"
-              title="Voir les corrections proposées"
-              aria-label={`${findings.length} écart(s) · Corrections`}
+              title={t('app.findingsTitle')}
+              aria-label={tn('app.findingsBadge', findings.length)}
               onClick={() => {
                 setView('board');
                 setTimeout(() => void document.getElementById('corrections')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
@@ -607,7 +622,7 @@ function Workspace({
                 })
               }
             >
-              Fiches reçues de Figma ({Object.keys(inbox.file.components).length})
+              {t('app.inbox', { n: Object.keys(inbox.file.components).length })}
             </button>
           )}
           <button
@@ -617,19 +632,19 @@ function Workspace({
               setView('board');
               setRepoPanel('open');
             }}
-            title={githubLive ? 'Lire le dépôt GitHub du projet' : 'Connecter GitHub (Réglages, section GitHub)'}
+            title={githubLive ? t('app.github.read') : t('app.github.connectHint')}
           >
             <GithubMark />
-            {githubLive ? 'GitHub' : 'Connecter GitHub'}
+            {githubLive ? 'GitHub' : t('github.connect')}
           </button>
-          <button className="brand-btn" onClick={() => setFigmaOpen(true)} title="Envoyer le design system dans Figma">
+          <button className="brand-btn" onClick={() => setFigmaOpen(true)} title={t('app.figmaTitle')}>
             <FigmaMark />
             Figma
           </button>
           <MoreMenu
             items={[
-              { label: 'Importer', onSelect: () => file.current?.click() },
-              { label: 'Exporter le code', onSelect: () => setExportOpen(true) },
+              { label: t('app.menu.import'), onSelect: () => file.current?.click() },
+              { label: t('app.menu.export'), onSelect: () => setExportOpen(true) },
             ]}
           />
           <input
@@ -648,14 +663,14 @@ function Workspace({
             disabled={busy || draftCount > 0 || !!accepted}
             title={
               draftCount
-                ? 'Valider ou abandonner le brouillon avant d’accepter.'
+                ? t('app.acceptBlocked.draft')
                 : accepted
-                  ? `Déjà acceptée : v${accepted.revision}`
-                  : 'Figer cette révision pour le transfert Figma'
+                  ? t('app.acceptBlocked.done', { revision: accepted.revision })
+                  : t('app.acceptHint')
             }
             onClick={reviewAcceptance}
           >
-            {accepted ? `v${accepted.revision} acceptée` : 'Accepter cette version'}
+            {accepted ? t('app.acceptedLabel', { revision: accepted.revision }) : t('app.acceptThis')}
           </button>
       </TopNav>
       {view === 'board' && (
@@ -668,25 +683,24 @@ function Workspace({
         <p className={`message ${published.result.status === 'error' ? 'error' : 'ok'}`} role="status">
           {published.result.status === 'error' ? (
             <>
-              GitHub : {published.result.message}{' '}
+              {t('app.github.error', { message: published.result.message })}{' '}
               <button
                 onClick={() =>
                   run(async () => setPublished({ revision: published.revision, result: await publishGithub(published.revision) }))
                 }
               >
-                Réessayer
+                {t('common.retry')}
               </button>
             </>
           ) : published.result.status === 'unchanged' ? (
-            `GitHub : ${config?.github?.repo} est déjà à jour, aucune pull request ouverte.${untakenText(published.result.summary)}`
+            t('app.github.unchanged', { repo: config?.github?.repo ?? '', untaken: untakenText(published.result.summary) })
           ) : (
             <>
-              Pull request {published.result.status === 'opened' ? 'ouverte' : 'mise à jour'} :{' '}
+              {published.result.status === 'opened' ? t('app.pr.opened') : t('app.pr.updated')}{' '}
               <a href={published.result.url} target="_blank" rel="noreferrer">
                 {published.result.url}
               </a>
-              {published.result.summary &&
-                ` · ${published.result.summary.files} fichier(s), ${published.result.summary.written} valeur(s) en dur remplacée(s), ${published.result.summary.changed} variable(s) changée(s), ${published.result.summary.added} ajoutée(s) ; ${published.result.summary.skipped} non écrite(s) (détail dans la PR).`}
+              {published.result.summary && prSummary(published.result.summary)}
               {untakenText(published.result.summary)}
             </>
           )}
@@ -694,11 +708,11 @@ function Workspace({
       )}
       {(error || notice || stateError || draftError) && (
         <p className={`message ${error || stateError || draftError ? 'error' : 'ok'}`} role={error ? 'alert' : 'status'}>
-          {error || stateError || (draftError && `Brouillon invalide : ${draftError}`) || notice}
+          {error || stateError || (draftError && t('app.draftInvalid', { error: draftError })) || notice}
           {(error || notice) && (
             <button
               className="message-close"
-              aria-label="Fermer le message"
+              aria-label={t('app.closeMessage')}
               onClick={() => {
                 setError('');
                 setNotice('');
@@ -726,12 +740,12 @@ function Workspace({
           <div className="tabs" role="tablist" aria-label="Versions">
             {(
               [
-                ['compare', 'Comparer'],
-                ['history', 'Historique'],
+                ['compare', 'app.tab.compare'],
+                ['history', 'app.tab.history'],
               ] as const
             ).map(([tab, label]) => (
               <button key={tab} role="tab" aria-selected={versionsTab === tab} onClick={() => openVersions(tab)}>
-                {label}
+                {t(label)}
               </button>
             ))}
           </div>
@@ -771,7 +785,7 @@ function Workspace({
           set={state?.set}
           onClose={() => setExtractUrl(null)}
           onDraft={(list) => {
-            draftChanges(list, 'lus sur le site');
+            draftChanges(list, t('app.from.site'));
             setExtractUrl(null);
           }}
         />
@@ -785,7 +799,7 @@ function Workspace({
           onClose={() => setRepoPanel(null)}
           onDraft={(list, from) => {
             // Refusé : le panneau reste ouvert, l'erreur dit pourquoi.
-            if (draftChanges(list, from ?? 'lus dans le dépôt')) setRepoPanel(null);
+            if (draftChanges(list, from ?? t('app.from.repo'))) setRepoPanel(null);
           }}
           onSemantic={() => {
             if (!draftSet) return;
@@ -795,8 +809,8 @@ function Workspace({
               setNotice(layer.notes.join(' '));
               return;
             }
-            draftChanges(layer.changes, 'de la couche sémantique');
-            setNotice(`${layer.notes.join(' ')} Relire le diff avant de valider.`);
+            draftChanges(layer.changes, t('app.from.semantic'));
+            setNotice(t('app.semanticReview', { notes: layer.notes.join(' ') }));
             setRepoPanel(null);
           }}
         />
@@ -816,17 +830,17 @@ function Workspace({
           onFold={toggleFold}
         />
         <aside className="side">
-          <section className="preview" aria-label="Preview en direct">
+          <section className="preview" aria-label={t('app.livePreview')}>
             <div className="preview-head">
-              <span>Preview {draftCount ? '· brouillon' : '· enregistrée'}</span>
+              <span>{draftCount ? t('app.preview.draft') : t('app.preview.saved')}</span>
               <ScreenPicker value={previewSite ? 'site' : previewScreen === 'site' ? 'ds' : previewScreen} onChange={setPreviewScreen} site={siteReady} />
               {previewSite && (
                 <>
-                  <button onClick={() => setSiteFull(devices[device].width >= 1024 ? 'desktop' : 'mobile')}>Plein écran</button>
-                  <button onClick={() => setExtractUrl(config!.site!.url)}>Relire les styles du site</button>
+                  <button onClick={() => setSiteFull(devices[device].width >= 1024 ? 'desktop' : 'mobile')}>{t('app.fullscreen')}</button>
+                  <button onClick={() => setExtractUrl(config!.site!.url)}>{t('app.rescanSite')}</button>
                 </>
               )}
-              <div className="devices" role="group" aria-label="Largeur d’écran">
+              <div className="devices" role="group" aria-label={t('app.screenWidth')}>
                 {devices.map((d, i) => (
                   <button key={d.width} aria-pressed={device === i} onClick={() => setDevice(i)}>
                     {d.label}
@@ -845,12 +859,12 @@ function Workspace({
                   page={sitePage ?? config!.site!.pages[0]}
                   width={devices[device].width}
                   height={720}
-                  title="Site en direct dans la preview"
+                  title={t('app.siteFrame')}
                 />
               ) : (
                 <iframe
                   ref={frame}
-                  title="Preview du design system"
+                  title={t('app.dsFrame')}
                   src={previewSrc(previewScreen === 'site' ? 'ds' : previewScreen)}
                   style={{ width: devices[device].width }}
                 />
@@ -862,7 +876,7 @@ function Workspace({
             onFix={(f) => f.fix && edit(f.fix.key, f.fix.mode, f.fix.value)}
             onFixAll={(list) => {
               for (const f of list) if (f.fix) edit(f.fix.key, f.fix.mode, f.fix.value);
-              setNotice(`${list.length} correction(s) mises en brouillon : relire le diff avant de valider.`);
+              setNotice(tn('app.fixesDrafted', list.length));
             }}
           />
         </aside>
@@ -880,13 +894,11 @@ function Workspace({
         />
       )}
       {draftCount > 0 && (
-        <div className="draft-bar" role="region" aria-label="Brouillon">
-          <span>
-            {draftCount} changement(s) en brouillon, rien n’est encore enregistré.
-          </span>
-          <button onClick={clearDrafts}>Abandonner</button>
+        <div className="draft-bar" role="region" aria-label={t('app.draft')}>
+          <span>{tn('app.draftBar', draftCount)}</span>
+          <button onClick={clearDrafts}>{t('app.discard')}</button>
           <button className="primary" disabled={busy || !!draftError} onClick={reviewDrafts}>
-            Voir le diff et valider
+            {t('app.reviewDiff')}
           </button>
         </div>
       )}
@@ -931,9 +943,9 @@ function Workspace({
           hint={comparison.hint}
           patches={comparison.patches}
           busy={busy}
-          cancelLabel={comparison.accept ? 'Annuler' : 'Fermer'}
+          cancelLabel={comparison.accept ? t('common.cancel') : t('app.close')}
           onCancel={() => setComparison(undefined)}
-          confirmLabel={`Accepter v${state.revision}`}
+          confirmLabel={t('app.acceptVersion', { revision: state.revision })}
           onConfirm={comparison.accept ? acceptVersion : undefined}
         />
       )}

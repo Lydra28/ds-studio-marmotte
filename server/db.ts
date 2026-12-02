@@ -142,7 +142,7 @@ export async function migrate(db: Db, dir = MIGRATIONS_DIR): Promise<string[]> {
         await tx.query('INSERT INTO schema_migrations (name) VALUES ($1)', [file]);
       });
     } catch (e) {
-      throw new Error(`Migration ${file} échouée : ${(e as Error).message}`);
+      throw new Error(`Migration ${file} échouée : ${(e as Error).message}`); // i18n-ignore : erreur interne
     }
     applied.push(file);
   }

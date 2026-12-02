@@ -2,6 +2,7 @@
 import '../styles/site.css';
 import icon from '../../../desktop/logo-small.png';
 import { loadCatalog } from '../lib/site';
+import { ANCHORS, LANG_NAMES, alternate, langOfPath, pathFor, t, type FrPath, type SiteKey } from '../lib/i18n';
 import PixelIcon from '../components/PixelIcon.astro';
 
 interface Props {
@@ -10,30 +11,44 @@ interface Props {
   /** Faux pour la page 404 : pas d'adresse canonique. */
   canonical?: boolean;
 }
-const {
-  title,
-  description = 'DS-Studio : l’atelier de design system installé sur le poste. Tokens, aperçu en direct, versions, Figma.',
-  canonical = true,
-} = Astro.props;
-const catalog = await loadCatalog();
+// Langue lue dans l'adresse (/en/… : anglais) : les pages n'ont rien à passer.
 const path = Astro.url.pathname;
-const nav = [
-  { href: '/', label: 'Accueil' },
-  { href: '/telecharger/', label: 'Télécharger' },
-  { href: '/plugin-figma/', label: 'Plugin Figma' },
-  { href: '/prix/', label: 'Prix' },
-  { href: '/compte/', label: 'Compte' },
+const lang = langOfPath(path);
+const { title, description = t(lang, 'site.base.description'), canonical = true } = Astro.props;
+const catalog = await loadCatalog();
+const href = (p: FrPath) => pathFor(lang, p);
+const nav: [FrPath, SiteKey][] = [
+  ['/', 'site.nav.home'],
+  ['/telecharger/', 'site.nav.download'],
+  ['/plugin-figma/', 'site.nav.plugin'],
+  ['/prix/', 'site.nav.pricing'],
+  ['/compte/', 'site.nav.account'],
 ];
+// Sélecteur de langue : même page dans l'autre langue ; page sans équivalent
+// (404, servie à toute adresse inconnue) : l'accueil de chaque langue.
+const twin = alternate(path);
+const switcher = (['fr', 'en'] as const).map((code) => ({
+  code,
+  name: LANG_NAMES[code],
+  href: !twin ? pathFor(code, '/') : code === lang ? path : twin,
+}));
+// Bandeau « This page is in French » (option A du plan, validée par Romain) :
+// pages françaises qui ont leur équivalent, montré par scripts/lang-banner.ts
+// à un navigateur sans langue française ; caché sans script. Toujours en
+// anglais (il s'adresse à qui ne lit pas le français). Jamais de redirection.
+const banner = lang === 'fr' ? alternate(path) : null;
 ---
 
 <!doctype html>
-<html lang="fr">
+<html lang={lang}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title === 'DS-Studio' ? title : `${title} · DS-Studio`}</title>
     <meta name="description" content={description} />
     {canonical && <link rel="canonical" href={new URL(path, Astro.site).href} />}
+    {/* Référencement des deux langues (session SEO, pas encore fait) : balises
+        hreflang ici, et seulement ici, depuis alternate(path) de lib/i18n.ts. */}
     <link rel="icon" type="image/png" href={icon.src} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -43,16 +58,28 @@ const nav = [
     />
   </head>
   <body>
-    <a class="skip" href="#contenu">Aller au contenu</a>
+    <a class="skip" href="#contenu">{t(lang, 'site.base.skip')}</a>
+    {
+      banner && (
+        <aside class="lang-banner" lang="en" aria-label={t('en', 'site.banner.label')} data-lang-banner hidden>
+          <p>
+            {t('en', 'site.banner.text')} <a href={banner} data-keep-query>{t('en', 'site.banner.link')}</a>
+          </p>
+          <button type="button" data-lang-banner-close>
+            {t('en', 'site.banner.close')}
+          </button>
+        </aside>
+      )
+    }
     {
       catalog.mode !== 'live' && (
         <p class="banner" role="note">
-          Paiements en mode test : aucune carte réelle n’est débitée pour l’instant.
+          {t(lang, 'site.base.testMode')}
         </p>
       )
     }
     <header class="top">
-      <a class="brand" href="/">
+      <a class="brand" href={href('/')}>
         <img src={icon.src} width="32" height="32" alt="" />
         <span>DS-Studio</span>
       </a>
@@ -60,13 +87,13 @@ const nav = [
         <PixelIcon name="menu" />
         <span>Menu</span>
       </button>
-      <nav id="navigation" aria-label="Navigation principale">
+      <nav id="navigation" aria-label={t(lang, 'site.nav.label')}>
         <ul>
           {
-            nav.map((item) => (
+            nav.map(([p, key]) => (
               <li>
-                <a href={item.href} aria-current={path === item.href ? 'page' : undefined}>
-                  {item.label}
+                <a href={href(p)} aria-current={path === href(p) ? 'page' : undefined}>
+                  {t(lang, key)}
                 </a>
               </li>
             ))
@@ -82,47 +109,57 @@ const nav = [
       <canvas class="foot-ocean" aria-hidden="true"></canvas>
       <div class="foot-main">
         <div class="foot-brand">
-          <a class="brand" href="/">
+          <a class="brand" href={href('/')}>
             <img src={icon.src} width="32" height="32" alt="" />
             <span>DS-Studio</span>
           </a>
-          <p>Le design system, de Figma au code.</p>
-          <a class="button primary" href="/telecharger/">Télécharger l’app</a>
+          <p>{t(lang, 'site.foot.tagline')}</p>
+          <a class="button primary" href={href('/telecharger/')}>{t(lang, 'site.foot.downloadApp')}</a>
         </div>
-        <nav class="foot-nav" aria-label="Pied de page">
+        <nav class="foot-nav" aria-label={t(lang, 'site.foot.label')}>
           <div>
-            <p class="foot-h" id="pied-produit">Produit</p>
+            <p class="foot-h" id="pied-produit">{t(lang, 'site.foot.product')}</p>
             <ul aria-labelledby="pied-produit">
-              <li><a href="/telecharger/">Télécharger</a></li>
-              <li><a href="/plugin-figma/">Plugin Figma</a></li>
-              <li><a href="/prix/">Prix</a></li>
+              <li><a href={href('/telecharger/')}>{t(lang, 'site.nav.download')}</a></li>
+              <li><a href={href('/plugin-figma/')}>{t(lang, 'site.nav.plugin')}</a></li>
+              <li><a href={href('/prix/')}>{t(lang, 'site.nav.pricing')}</a></li>
             </ul>
           </div>
           <div>
-            <p class="foot-h" id="pied-compte">Compte</p>
+            <p class="foot-h" id="pied-compte">{t(lang, 'site.nav.account')}</p>
             <ul aria-labelledby="pied-compte">
-              <li><a href="/compte/">Compte</a></li>
-              <li><a href="/compte/#retractation">Se rétracter</a></li>
+              <li><a href={href('/compte/')}>{t(lang, 'site.nav.account')}</a></li>
+              <li><a href={`${href('/compte/')}#${ANCHORS.withdrawal[lang]}`}>{t(lang, 'site.foot.withdraw')}</a></li>
             </ul>
           </div>
           <div>
-            <p class="foot-h" id="pied-legal">Légal</p>
+            <p class="foot-h" id="pied-legal">{t(lang, 'site.foot.legal')}</p>
             <ul aria-labelledby="pied-legal">
-              <li><a href="/mentions-legales/">Mentions légales</a></li>
-              <li><a href="/cgv/">Conditions de vente</a></li>
-              <li><a href="/confidentialite/">Confidentialité</a></li>
+              <li><a href={href('/mentions-legales/')}>{t(lang, 'site.foot.legalNotice')}</a></li>
+              <li><a href={href('/cgv/')}>{t(lang, 'site.foot.terms')}</a></li>
+              <li><a href={href('/confidentialite/')}>{t(lang, 'site.foot.privacy')}</a></li>
             </ul>
           </div>
         </nav>
       </div>
       <div class="foot-base">
         <p>© {new Date().getFullYear()} DS-Studio</p>
-        <p>Les projets restent sur le poste.</p>
+        <nav class="lang-switch" aria-label={t(lang, 'site.lang.label')}>
+          {
+            switcher.map((l) => (
+              <a href={l.href} lang={l.code} aria-label={l.name} aria-current={l.code === lang ? 'true' : undefined} data-keep-query={twin ? '' : undefined}>
+                {l.code.toUpperCase()}
+              </a>
+            ))
+          }
+        </nav>
+        <p>{t(lang, 'site.foot.local')}</p>
       </div>
     </footer>
     <script>
       import '../scripts/menu.ts';
       import '../scripts/ocean.ts';
+      import '../scripts/lang-banner.ts';
     </script>
   </body>
 </html>

@@ -7,6 +7,7 @@ import { isScannable, scanRepo, type RepoScan } from '../shared/repo-scan.js';
 import { atomicWrite, readPrivate } from './files.js';
 import type { GithubAuth } from './github-auth.js';
 import { StudioError } from './store.js';
+import { t } from '../shared/i18n.js';
 import { readTarGz, type TarResult } from './tar.js';
 
 // Lecture d'un dépôt GitHub (plan GitHub, G2) : archive de la branche en
@@ -36,7 +37,7 @@ export function cleanSubdir(subdir?: string | null) {
   const s = (subdir ?? '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
   if (!s) return null;
   if (s.length > 200 || s.split('/').some((p) => p === '..' || p === '.' || p === '' || !/^[\w.-]+$/.test(p)))
-    throw new StudioError('Sous-dossier invalide.', 400);
+    throw new StudioError(t('server.repoRead.badSubdir'), 400);
   return s;
 }
 
@@ -67,7 +68,7 @@ export async function readRepoFiles(auth: GithubAuth, repo: string, ref: string,
 export async function readRepo(auth: GithubAuth, repo: string, ref: string, subdir?: string | null): Promise<RepoRead> {
   const dir = cleanSubdir(subdir);
   const tar: TarResult = await fetchArchive(auth, repo, ref, dir);
-  if (dir && tar.files.length === 0) throw new StudioError(`Aucun fichier de style lu dans ${dir}/ : vérifier le sous-dossier.`, 422);
+  if (dir && tar.files.length === 0) throw new StudioError(t('server.repoRead.noStyleFiles', { dir }), 422);
   return {
     repo,
     ref,
@@ -112,7 +113,7 @@ export async function readPlan(dataDir: string): Promise<RepoPlan | null> {
     return plan.version === 2 ? plan : null;
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw new StudioError('Plan du dépôt illisible : relire le dépôt.', 500);
+    throw new StudioError(t('server.repoRead.planUnreadable'), 500);
   }
 }
 

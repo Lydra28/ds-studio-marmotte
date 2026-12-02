@@ -2,6 +2,7 @@ import { colorDistance, finalizeChanges, proposeFromInventory, type PageInventor
 import { exportName } from './export.js';
 import { aliasTarget, cssName, isAlias, isTokenKey, resolve, type Change, type Collection, type TokenSet, type TokenType, type TokenValue } from './model.js';
 import { DECLARATIONS, type Detector, type Occurrence, type RepoScan, type Via } from './repo-scan.js';
+import { t, tn } from './i18n.js';
 
 // Projet depuis un dépôt et « Rattacher un dépôt » (plan GitHub, G3) :
 // lecture du dépôt (G2) → changements sur le jeu du projet, plus le plan de
@@ -190,34 +191,34 @@ function convert(o: Occurrence): Converted {
   const name = o.name ?? '';
   if (o.kind === 'color') {
     if (/^#[0-9A-F]{6}$/.test(o.normalized)) return { type: 'color', value: o.normalized };
-    if (/^#[0-9A-F]{8}$/.test(o.normalized)) return { reason: 'couleur transparente (alpha) non prise en charge' };
-    return { reason: 'couleur non lue' };
+    if (/^#[0-9A-F]{8}$/.test(o.normalized)) return { reason: t('repoPropose.reason.alpha') };
+    return { reason: t('repoPropose.reason.colorUnread') };
   }
   if (o.kind === 'length') {
-    if (!o.normalized.endsWith('px')) return { reason: 'unité relative (em) non prise en charge : px ou rem attendus' };
+    if (!o.normalized.endsWith('px')) return { reason: t('repoPropose.reason.relativeUnit') };
     const n = parseFloat(o.normalized);
-    if (!(n >= 0 && n <= 2000)) return { reason: 'longueur hors de 0 à 2000 px' };
+    if (!(n >= 0 && n <= 2000)) return { reason: t('repoPropose.reason.lengthRange') };
     return { type: 'dimension', value: n };
   }
   if (o.kind === 'font') {
     const family = firstFamily(o.value);
-    if (!family || /[;{}<>]/.test(family)) return { reason: 'police illisible' };
+    if (!family || /[;{}<>]/.test(family)) return { reason: t('repoPropose.reason.fontUnreadable') };
     return { type: 'fontFamily', value: family };
   }
   if (o.kind === 'alias') {
     const v = o.normalized;
     const target = /^var\((--[\w-]+)/.exec(v)?.[1] ?? /^\{([\w.-]+)\}$/.exec(v)?.[1] ?? /^\$[\w-]+$/.exec(v)?.[0];
-    return target ? { aliasOf: target } : { reason: 'alias illisible' };
+    return target ? { aliasOf: target } : { reason: t('repoPropose.reason.aliasUnreadable') };
   }
-  if (o.kind === 'shadow') return { reason: 'ombre : pas de type ombre dans le modèle' };
-  if (GRADIENT.test(o.value)) return { reason: 'dégradé : pas de type dégradé dans le modèle' };
+  if (o.kind === 'shadow') return { reason: t('repoPropose.reason.shadow') };
+  if (GRADIENT.test(o.value)) return { reason: t('repoPropose.reason.gradient') };
   const v = o.value.trim();
   if (/weight/i.test(name) && /^[1-9]00$/.test(v)) return { type: 'fontWeight', value: Number(v) };
   if (/line-?height|leading/i.test(name) && /^\d+(\.\d+)?%?$/.test(v)) {
     const n = parseFloat(v);
     return { type: 'number', value: v.endsWith('%') ? Math.round(n) : n <= 4 ? Math.round(n * 100) : Math.round(n) };
   }
-  return { reason: 'valeur non prise en charge (calcul, mot-clé, ombre…)' };
+  return { reason: t('repoPropose.reason.unsupported') };
 }
 
 
@@ -255,7 +256,7 @@ function inventoryOf(hard: Occurrence[]): { desktop: PageInventory; mobile: Page
   const body = [...families].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
   const page: PageInventory = {
     url: 'https://depot.local/',
-    title: 'Dépôt',
+    title: t('repoPropose.inventoryTitle'),
     viewport: { width: 1280, height: 800 },
     elements: hard.length,
     overlays: 0,
@@ -334,11 +335,11 @@ export function proposeFromRepo(scan: RepoScan, set: TokenSet, options: { mode: 
     const existing = (css ? byCode.get(name) : undefined) ?? (set.tokens[proposed] ? proposed : null);
     const key = existing ?? unrename(proposed, rename);
     if (!isTokenKey(key)) {
-      rejectedNames.push({ name, reason: 'nom impossible à reprendre dans le projet' });
+      rejectedNames.push({ name, reason: t('repoPropose.reason.badName') });
       continue;
     }
     if (takenKeys.has(key)) {
-      rejectedNames.push({ name, reason: `même nom de projet que ${takenKeys.get(key)} (${key})` });
+      rejectedNames.push({ name, reason: t('repoPropose.reason.sameKey', { other: takenKeys.get(key) ?? '', key }) });
       continue;
     }
     takenKeys.set(key, name);
@@ -355,9 +356,9 @@ export function proposeFromRepo(scan: RepoScan, set: TokenSet, options: { mode: 
     if ('reason' in c) return c;
     if (c.aliasOf === undefined) return c;
     const target = nameToKey.get(c.aliasOf);
-    if (!target) return { reason: `alias vers ${c.aliasOf}, non repris` };
-    const t = typeOf.get(target);
-    return t ? { type: t, value: `{${target}}` } : null;
+    if (!target) return { reason: t('repoPropose.reason.aliasNotKept', { target: c.aliasOf }) };
+    const type = typeOf.get(target);
+    return type ? { type, value: `{${target}}` } : null;
   };
   for (const d of decls) pending.set(d.key, d);
   for (let round = 0; round < 12 && pending.size; round++) {
@@ -384,7 +385,7 @@ export function proposeFromRepo(scan: RepoScan, set: TokenSet, options: { mode: 
     }
     if (!progressed) break;
   }
-  for (const d of pending.values()) rejectedNames.push({ name: d.name, reason: 'alias circulaire ou vers une valeur refusée' });
+  for (const d of pending.values()) rejectedNames.push({ name: d.name, reason: t('repoPropose.reason.circular') });
   const kept = decls.filter((d) => values.has(d.key));
 
   // 4. Stratégie : dépôt structuré (ses tokens) ou en désordre (inventaire).
@@ -438,10 +439,11 @@ export function proposeFromRepo(scan: RepoScan, set: TokenSet, options: { mode: 
   if (strategy === 'inventory') {
     const inv = proposeFromInventory(inventoryOf(hard), set);
     wanted.push(...inv.changes);
-    notes.push(
-      `Dépôt peu structuré (${kept.length} token(s) déclaré(s)) : valeurs en dur regroupées sur le gabarit, comme depuis un site.`,
-      ...inv.report.notes.filter((n) => !/calque|hors rgb|Page très longue/.test(n)),
-    );
+    // Notes de page (calques plein écran, couleurs hors rgb(), page trop
+    // longue) : jamais produites ici, l'inventaire du dépôt les met à zéro
+    // (`overlays`, `unread`, `truncated` d'inventoryOf). Plus de tri sur le
+    // texte des notes, qui suit la langue.
+    notes.push(tn('repoPropose.unstructured', kept.length), ...inv.report.notes);
   }
   for (const d of ordered) {
     const v = values.get(d.key)!;
@@ -449,7 +451,7 @@ export function proposeFromRepo(scan: RepoScan, set: TokenSet, options: { mode: 
     if (d.existing) {
       const token = set.tokens[d.existing];
       if (token.$type !== type) {
-        rejectedNames.push({ name: d.name, reason: `type ${type} dans le dépôt, ${token.$type} dans le projet` });
+        rejectedNames.push({ name: d.name, reason: t('repoPropose.reason.typeMismatch', { repo: type, project: token.$type }) });
         continue;
       }
       const target = modeValues(token.$collection, v);
@@ -478,7 +480,7 @@ export function proposeFromRepo(scan: RepoScan, set: TokenSet, options: { mode: 
       continue;
     }
     if (!allowed.has(d.key)) {
-      rejectedNames.push({ name: d.name, reason: `limite de ${T.maxTokens} tokens du projet` });
+      rejectedNames.push({ name: d.name, reason: t('repoPropose.reason.limit', { max: T.maxTokens }) });
       continue;
     }
     const alias = isAlias(v.root);
@@ -511,7 +513,7 @@ export function proposeFromRepo(scan: RepoScan, set: TokenSet, options: { mode: 
     const order = (k: string) => (set.tokens[k].$collection === 'primitives' ? 1 : 0);
     for (const k of [...drop].sort((a, b) => order(a) - order(b))) wanted.push({ op: 'remove', key: k });
     removed = drop.size;
-    if (removed) notes.push(`Gabarit remplacé : ${removed} token(s) de départ retiré(s) au profit de ceux du dépôt.`);
+    if (removed) notes.push(tn('repoPropose.templateReplaced', removed));
   }
   const final = finalizeChanges(set, wanted);
   // Filet : `normalize` peut encore produire deux valeurs clé@mode (ajout d'un
@@ -521,7 +523,7 @@ export function proposeFromRepo(scan: RepoScan, set: TokenSet, options: { mode: 
     if (!('op' in c)) lastAt.set(`${c.key}@${c.mode}`, i);
   });
   final.changes = final.changes.filter((c, i) => 'op' in c || lastAt.get(`${c.key}@${c.mode}`) === i);
-  if (final.rejected.length) notes.push(`${final.rejected.length} changement(s) refusé(s) à l'essai à blanc.`);
+  if (final.rejected.length) notes.push(tn('repoPropose.dryRunRejected', final.rejected.length));
   const next = final.set;
 
   // 5. Plan de remplacement : chaque valeur en dur vers le token le plus juste du jeu obtenu.
@@ -652,12 +654,10 @@ export function proposeFromRepo(scan: RepoScan, set: TokenSet, options: { mode: 
       uses: d.detector === 'css-var' || d.detector === 'theme-v4' ? (varUses.get(d.name) ?? 0) : null,
     }));
   const addedFinal = added.filter((k) => finalKeys.has(k) && !set.tokens[k]);
-  if (local) notes.push(`${local} redéclaration(s) dans un composant ou un sélecteur, ignorée(s) : le projet garde la valeur de :root.`);
-  if (modeIgnored) notes.push(`${modeIgnored} valeur(s) d'un mode absent du projet (sombre, mobile) non reprise(s).`);
-  if (modeOnly)
-    notes.push(`${modeOnly} longueur(s) en dur laissée(s) telle(s) quelle(s) : le token proche change sur mobile, la valeur du code non (rendu mobile gardé).`);
-  if (options.mode === 'attach' && differing.length)
-    notes.push(`${differing.length} token(s) du projet ont une autre valeur dans le dépôt : rien n'est changé, la PR de la prochaine version alignera le code.`);
+  if (local) notes.push(tn('repoPropose.local', local));
+  if (modeIgnored) notes.push(tn('repoPropose.modeIgnored', modeIgnored));
+  if (modeOnly) notes.push(tn('repoPropose.modeOnly', modeOnly));
+  if (options.mode === 'attach' && differing.length) notes.push(tn('repoPropose.differing', differing.length));
 
   return {
     changes: final.changes,

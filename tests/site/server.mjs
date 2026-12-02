@@ -45,7 +45,8 @@ http
       if (statSync(file).isDirectory()) file = path.join(file, 'index.html');
       statSync(file);
     } catch {
-      file = path.join(dist, '404.html');
+      // 404.html le plus proche, comme « 404-page » de Cloudflare (en/404.html sous /en/).
+      file = path.join(dist, url.pathname.startsWith('/en/') ? 'en/404.html' : '404.html');
       status = 404;
     }
     res.writeHead(status, { ...headers, 'content-type': types[path.extname(file)] ?? 'application/octet-stream' });

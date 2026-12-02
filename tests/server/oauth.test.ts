@@ -10,6 +10,7 @@ import {
   LINKS_PER_IP_PER_HOUR,
   STATE_COOKIE,
 } from '../../server/oauth.js';
+import { tr } from '../../server/i18n.js';
 import { purge } from '../../server/retention.js';
 import { createHash } from 'node:crypto';
 import { connect, lastToken, testApp, type TestApp } from './helpers.js';
@@ -374,7 +375,7 @@ test('app : lien venu d’un autre réseau → code à saisir ; chaque liaison p
     // Un clic depuis un autre réseau, ou sans réseau connu : refus, code intact.
     const other = await approve(HOME);
     assert.equal(other.status, 409);
-    assert.equal(other.body.error, LINK_RETYPE);
+    assert.equal(other.body.error, tr('fr', LINK_RETYPE));
     assert.equal((await approve(null)).status, 409, 'réseau inconnu : saisie exigée');
     assert.equal((await approve(HOME, false)).status, 409);
     assert.equal((await t.api('/v1/auth/app-link/token', { json: { deviceCode } })).status, 202, 'toujours en attente');

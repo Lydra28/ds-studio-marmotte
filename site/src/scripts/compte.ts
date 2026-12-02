@@ -1,7 +1,12 @@
 // Compte sur le site (lot 7) : session par le cookie httpOnly `ds_session`
 // posé par l'API à la connexion `client: 'site'`. Le script ne voit jamais
 // le jeton ; chaque appel part avec `credentials: 'include'`.
+// Version anglaise (lot 4) : textes, montants et dates dans la langue de la
+// page (`<html lang>`), envoyée à l'API par `X-DS-Lang` ; ses messages
+// arrivent déjà dans cette langue et sont affichés tels quels.
 import { appCode, carryAppCode, takeOAuthError } from './oauth.ts';
+import { ANCHORS, LOCALE, docLang, eur, pathFor, t } from '../lib/i18n.ts';
+import { longDate } from '../../../app/shared/i18n-core.ts';
 
 interface Me {
   email: string;
@@ -34,6 +39,7 @@ const root = document.querySelector<HTMLElement>('[data-api]');
 if (root) start(root);
 
 function start(root: HTMLElement) {
+  const lang = docLang();
   const api = root.dataset.api!.replace(/\/+$/, '');
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
   const message = $('[data-message]');
@@ -53,34 +59,33 @@ function start(root: HTMLElement) {
       res = await fetch(`${api}${path}`, {
         method: init.method ?? (init.body ? 'POST' : 'GET'),
         credentials: 'include',
-        headers: init.body ? { 'content-type': 'application/json' } : {},
+        headers: { 'x-ds-lang': lang, ...(init.body ? { 'content-type': 'application/json' } : {}) },
         body: init.body ? JSON.stringify(init.body) : undefined,
       });
     } catch {
-      throw new Error('Serveur DS-Studio injoignable. Vérifier la connexion et réessayer.');
+      throw new Error(t(lang, 'site.account.unreachable'));
     }
     if (res.status === 204) return undefined as T;
     const data = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) throw Object.assign(new Error(data.error ?? `Erreur ${res.status}.`), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(data.error ?? t(lang, 'site.account.error', { status: res.status })), { status: res.status });
     return data as T;
   }
 
-  const euros = (cents: number) =>
-    `${(cents / 100).toLocaleString('fr-FR', { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })} €`;
+  const euros = (cents: number) => eur(lang, cents);
 
   // Onglets des formulaires (connexion, création, mot de passe oublié).
   const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-tab]')];
   const panes = [...root.querySelectorAll<HTMLElement>('[data-pane]')];
   const show = (name: string) => {
-    for (const t of tabs) t.setAttribute('aria-pressed', String(t.dataset.tab === name));
+    for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.tab === name));
     for (const p of panes) p.hidden = p.dataset.pane !== name;
   };
-  for (const t of tabs) t.addEventListener('click', () => (quiet(), show(t.dataset.tab!)));
-  show(location.hash === '#creer' ? 'signup' : 'login');
+  for (const tab of tabs) tab.addEventListener('click', () => (quiet(), show(tab.dataset.tab!)));
+  show(location.hash === `#${ANCHORS.signup[lang]}` ? 'signup' : 'login');
 
   // Retour d'une connexion Google ou GitHub refusée ; connexion de l'app en
   // cours (`?app=` : une fois connecté, retour à sa page de confirmation).
-  const failure = takeOAuthError();
+  const failure = takeOAuthError(lang);
   if (failure) say(failure, 'error');
   const linking = appCode('app');
   if (linking) carryAppCode(root, linking);
@@ -115,7 +120,7 @@ function start(root: HTMLElement) {
     const r = await call<{ message: string }>('/v1/auth/signup', {
       body: { email: value(f, 'email'), password: (f.elements.namedItem('password') as HTMLInputElement).value },
     });
-    say(`${r.message} Ouvrir le lien du mail, puis se connecter.`);
+    say(t(lang, 'site.account.signedUp', { message: r.message }));
     f.reset();
     show('login');
   });
@@ -125,7 +130,7 @@ function start(root: HTMLElement) {
   });
   on('forgot', async (f) => {
     const r = await call<{ message: string }>('/v1/auth/forgot', { body: { email: value(f, 'email') } });
-    say(`${r.message} Coller le code reçu ci-dessous.`);
+    say(t(lang, 'site.account.forgotSent', { message: r.message }));
   });
   on('reset', async (f) => {
     const r = await call<{ message: string }>('/v1/auth/reset', {
@@ -149,10 +154,15 @@ function start(root: HTMLElement) {
     }
   };
 
+  // Dates : « 22 novembre 2026 » / « 22 Nov 2026 » ; fin d'abonnement en
+  // chiffres en français, comme avant la version anglaise.
+  const day = (iso: string) => longDate(iso, lang);
+  const subEnd = (iso: string) => (lang === 'fr' ? new Date(iso).toLocaleDateString('fr-FR') : longDate(iso, lang));
+
   function render(me: Me) {
     $('[data-email]').textContent = me.email;
-    $('[data-tier]').textContent = me.gifted ? 'Pro (compte offert)' : me.tier === 'pro' ? 'Pro' : 'Gratuit';
-    $('[data-credit]').textContent = me.welcome ? `${euros(me.creditCents)} (une génération offerte)` : euros(me.creditCents);
+    $('[data-tier]').textContent = me.gifted ? t(lang, 'site.account.tierGifted') : me.tier === 'pro' ? 'Pro' : t(lang, 'site.prices.free');
+    $('[data-credit]').textContent = me.welcome ? t(lang, 'site.account.welcome', { amount: euros(me.creditCents) }) : euros(me.creditCents);
     const toggle = (sel: string, visible: boolean) => {
       for (const el of root.querySelectorAll<HTMLElement>(sel)) el.hidden = !visible;
     };
@@ -160,8 +170,8 @@ function start(root: HTMLElement) {
     $('[data-included]').textContent = euros(me.usage.includedLeftCents);
     toggle('[data-sub-row]', !!me.subscription);
     if (me.subscription) {
-      const end = me.subscription.currentPeriodEnd ? new Date(me.subscription.currentPeriodEnd).toLocaleDateString('fr-FR') : '';
-      $('[data-sub]').textContent = me.subscription.cancelAtPeriodEnd ? `résilié, actif jusqu’au ${end}` : `actif, renouvelé le ${end}`;
+      const end = me.subscription.currentPeriodEnd ? subEnd(me.subscription.currentPeriodEnd) : '';
+      $('[data-sub]').textContent = t(lang, me.subscription.cancelAtPeriodEnd ? 'site.account.subCanceled' : 'site.account.subActive', { date: end });
     }
 
     // Compte offert : jamais débité, donc aucune recharge (comme Settings.tsx de l'app).
@@ -171,14 +181,14 @@ function start(root: HTMLElement) {
       ...(me.catalog?.packs ?? []).map((p) => {
         const b = document.createElement('button');
         b.type = 'button';
-        b.textContent = `Recharger ${euros(p.amountCents)}`;
+        b.textContent = t(lang, 'site.account.topUp', { amount: euros(p.amountCents) });
         b.addEventListener('click', () => void go('/v1/billing/checkout', { kind: 'credits', pack: p.pack }));
         return b;
       }),
     );
     const pro = $<HTMLButtonElement>('[data-pro]');
     pro.hidden = me.gifted || me.tier === 'pro';
-    if (me.catalog) pro.textContent = `Passer Pro (${euros(me.catalog.pro.amountCents)} / mois)`;
+    if (me.catalog) pro.textContent = t(lang, 'site.account.upgradeAmount', { amount: euros(me.catalog.pro.amountCents) });
     $('[data-portal]').hidden = me.gifted || !me.subscription;
   }
 
@@ -186,11 +196,20 @@ function start(root: HTMLElement) {
   // contrat ici » ouvre la déclaration, « Confirmer la rétractation » l'envoie.
   const withdrawForm = $<HTMLFormElement>('form[data-form="withdraw"]');
   let chosen: Purchase | null = null;
-  const day = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
   const refundText = (p: { kind: string; refundCents: number }) =>
-    p.refundCents > 0
-      ? `Remboursement : ${euros(p.refundCents)} (${p.kind === 'pro' ? 'part du mois restant' : 'crédits non utilisés'}).`
-      : `Remboursement : 0 € (${p.kind === 'pro' ? 'mois écoulé' : 'crédits déjà utilisés'}).`;
+    t(lang, 'site.account.refund', {
+      amount: euros(p.refundCents),
+      why: t(
+        lang,
+        p.refundCents > 0
+          ? p.kind === 'pro'
+            ? 'site.account.whyProLeft'
+            : 'site.account.whyCreditsLeft'
+          : p.kind === 'pro'
+            ? 'site.account.whyProGone'
+            : 'site.account.whyCreditsGone',
+      ),
+    });
 
   async function loadPurchases() {
     const list = $('[data-purchases]');
@@ -201,10 +220,10 @@ function start(root: HTMLElement) {
       ...purchases.map((p) => {
         const li = document.createElement('li');
         const text = document.createElement('span');
-        text.textContent = `${p.label} · jusqu’au ${day(p.until)} · ${refundText(p)}`;
+        text.textContent = t(lang, 'site.account.purchase', { label: p.label, date: day(p.until), refund: refundText(p) });
         const b = document.createElement('button');
         b.type = 'button';
-        b.textContent = 'Se rétracter du contrat ici';
+        b.textContent = t(lang, 'site.account.withdrawHere');
         b.addEventListener('click', () => {
           quiet();
           chosen = p;
@@ -225,11 +244,15 @@ function start(root: HTMLElement) {
   on('withdraw', async (f) => {
     if (!chosen) return;
     const r = await call<Withdrawn>('/v1/billing/withdraw', { body: { purchaseId: chosen.id, name: value(f, 'name') } });
-    const at = new Date(r.receivedAt).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
+    const at = new Date(r.receivedAt).toLocaleString(LOCALE[lang], { dateStyle: lang === 'fr' ? 'long' : 'medium', timeStyle: 'short' });
     say(
-      `Rétractation reçue le ${at} pour : ${r.label}. ` +
-        (r.refundCents > 0 ? `${euros(r.refundCents)} remboursés au plus tard le ${day(r.refundBy)}. ` : '') +
-        (r.mailed ? 'Accusé de réception envoyé par mail.' : 'Le mail d’accusé de réception n’est pas parti : garder cette page, l’accusé sera envoyé ensuite.'),
+      [
+        t(lang, 'site.account.withdrawn', { at, label: r.label }),
+        r.refundCents > 0 ? t(lang, 'site.account.refundBy', { amount: euros(r.refundCents), date: day(r.refundBy) }) : '',
+        t(lang, r.mailed ? 'site.account.mailed' : 'site.account.notMailed'),
+      ]
+        .filter(Boolean)
+        .join(' '),
     );
     f.reset();
     f.hidden = true;
@@ -240,11 +263,12 @@ function start(root: HTMLElement) {
   async function refresh() {
     try {
       render(await call<Me>('/v1/me'));
-      if (linking) return location.assign(`/compte/app/?code=${linking}`);
+      if (linking) return location.assign(`${pathFor(lang, '/compte/app/')}?code=${linking}`);
       out.hidden = true;
       inside.hidden = false;
       await loadPurchases().catch((e) => say((e as Error).message, 'error'));
-      if (location.hash === '#retractation') document.getElementById('retractation')?.scrollIntoView();
+      const withdrawal = ANCHORS.withdrawal[lang];
+      if (location.hash === `#${withdrawal}`) document.getElementById(withdrawal)?.scrollIntoView();
     } catch (e) {
       out.hidden = false;
       inside.hidden = true;
@@ -262,7 +286,7 @@ function start(root: HTMLElement) {
       // Session déjà tombée côté serveur : l'état local suit quand même.
     }
     await refresh();
-    say('Déconnecté.');
+    say(t(lang, 'site.account.loggedOut'));
   });
 
   void refresh();

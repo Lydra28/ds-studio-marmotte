@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { resolve, type TokenSet } from '../shared/model.js';
 import { ASSISTANT_64, type Rect } from './sprites.js';
+import { t, tn } from '../shared/i18n.js';
 
 // Couleur de marque du projet, brouillon compris : `bg/brand`, sinon le
 // premier token de couleur « brand », « primary » ou « accent ».
@@ -144,9 +145,9 @@ export function MascotDock({
   useEffect(() => {
     const before = previous.current;
     previous.current = findings;
-    if (findings > before) say(`${findings} écart(s) : regarde « Corrections ».`);
+    if (findings > before) say(tn('mascot.findings', findings));
     else if (before > 0 && findings === 0) {
-      say('Plus aucun écart !');
+      say(t('mascot.allClear'));
       setParty((p) => p + 1);
     }
   }, [findings]);
@@ -169,8 +170,8 @@ export function MascotDock({
       )}
       <button
         className="mascot-button"
-        aria-label="Ouvrir Lenny, l’assistant"
-        title={findings ? `${findings} écart(s) · Demander à Lenny` : 'Demander à Lenny'}
+        aria-label={t('mascot.open')}
+        title={findings ? tn('mascot.askFindings', findings) : t('mascot.ask')}
         onClick={onOpen}
       >
         <Mascot color={color} mood={findings ? 'worried' : 'idle'} cheer={party} />

@@ -3,6 +3,7 @@ import { siteInventorySchema, VIEWPORTS, type SiteInventory } from '../shared/ex
 import { PAGE_SCRIPT } from './extract-page.js';
 import { extractInDesktop, inDesktop } from './desktop.js';
 import { StudioError } from './store.js';
+import { t } from '../shared/i18n.js';
 import { publicUrl } from './wall.js';
 
 // Lecture des styles d'un site public (lot 5), entièrement sur le poste :
@@ -25,13 +26,13 @@ export async function readSite(raw: string, read: ReadSite = defaultReader()): P
   try {
     data = await read(url);
   } catch (e) {
-    throw new StudioError(`Le site n'a pas pu être lu : ${(e as Error).message || 'erreur inconnue'}.`, 502);
+    throw new StudioError(t('server.extract.readFailed', { message: (e as Error).message || t('server.extract.unknownError') }), 502);
   }
   const parsed = siteInventorySchema.safeParse(data);
-  if (!parsed.success) throw new StudioError("Le site n'a pas pu être lu : réponse de la page illisible.", 502);
+  if (!parsed.success) throw new StudioError(t('server.extract.badResponse'), 502);
   const { desktop } = parsed.data;
   if (desktop.elements === 0 || (desktop.texts.length === 0 && desktop.colors.length <= 1))
-    throw new StudioError('Aucun style lisible sur cette page (page vide, protégée ou masquée par un bandeau).', 422);
+    throw new StudioError(t('server.extract.noStyles'), 422);
   return parsed.data;
 }
 

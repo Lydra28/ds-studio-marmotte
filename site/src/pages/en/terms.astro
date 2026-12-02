@@ -1,0 +1,148 @@
+---
+// /en/terms/ (i18n/routes.json) : traduction fidèle de pages/cgv.astro, qui
+// fait foi (clause de langue en tête). Changer les deux ensemble : même
+// numérotation, mêmes clauses ; coefficient gardé par tests/cgv-rate.test.ts.
+import Base from '../../layouts/Base.astro';
+import { loadCatalog } from '../../lib/site';
+import { ANCHORS, eur, pathFor, t } from '../../lib/i18n';
+
+const euros = (cents: number) => eur('en', cents);
+const legalNotice = pathFor('en', '/mentions-legales/');
+const privacy = pathFor('en', '/confidentialite/');
+
+const c = await loadCatalog();
+---
+
+<Base title="Terms of Sale">
+  <div class="prose">
+    <h1>Terms of Sale</h1>
+    <p class="legal-lang">
+      This English version is provided for convenience. The French version (<a href={pathFor('fr', '/cgv/')} lang="fr"
+        >{t('fr', 'site.foot.terms')}</a
+      >) is the legally binding one; in case of discrepancy, it prevails.
+    </p>
+    <h2>1. Purpose</h2>
+    <p>
+      These terms govern the sale, by Romain Aubert, sole trader (see the <a href={legalNotice}>legal notice</a>), of the
+      DS-Studio Pro subscription and of credit top-ups used by the assistant and the Moodboard of the DS-Studio app.
+    </p>
+    <h2>2. Offers and prices</h2>
+    <p>
+      Pro: {euros(c.pro.amountCents)} per month, including {euros(c.pro.includedCents)} of usage per period.
+      Top-ups: {c.packs.map((p) => euros(p.amountCents)).join(', ')}. Prices in euros, VAT not applicable, article 293 B of the
+      French General Tax Code (CGI). Each call to the model debits, in euro cents, its cost in dollar cents multiplied by 5.5 (exchange rate, fees and
+      margin included), rounded up to the next cent, with a minimum of 1 cent; the cost for the day and the month is shown
+      in the app.
+    </p>
+    <p>
+      Prices may change. An increase in the price of Pro, or a reduction of its included usage, is announced by email at
+      least 30 days before it applies and only takes effect from the following period: you can cancel before then, free
+      of charge (section 5). An increase in the coefficient of 5.5 is announced in the same way and only applies to
+      subsequent calls; if you refuse it, you can request, before it applies, the refund of your unused purchased balance
+      and the closure of your account. A top-up is paid at the price shown at the time of the order.
+    </p>
+    <h2>3. Order and payment</h2>
+    <p>
+      Orders are placed from the account, on a Stripe payment page. Payment is due immediately. The Pro subscription
+      renews every month until cancelled.
+    </p>
+    <h2>4. Right of withdrawal</h2>
+    <p>
+      You have 14 days after the purchase to withdraw, with no reason needed: “Withdraw from this contract” button on
+      your <a href={`${pathFor('en', '/compte/')}#${ANCHORS.withdrawal.en}`}>account page</a>, or email to <a
+        href="mailto:design.sys.studio@gmail.com">design.sys.studio@gmail.com</a>. With the button, an acknowledgement of
+      receipt is sent straight away by email; by email, the publisher acknowledges receipt without delay.
+    </p>
+    <p>
+      By confirming the order, you request that the service start immediately. If you withdraw, you are refunded within
+      14 days, to the payment method used for the purchase, minus what you have already used: the credits consumed for a
+      top-up, the elapsed share of the month for Pro (article L221-25 of the French Consumer Code). The Pro subscription
+      is then stopped.
+    </p>
+    <p>
+      You can also use the model form below (annex to article R221-1 of the French Consumer Code), by email, or any other
+      unambiguous statement:
+    </p>
+    <blockquote>
+      To Romain Aubert, DS-Studio (address in the <a href={legalNotice}>legal notice</a>), design.sys.studio@gmail.com: I
+      hereby give notice that I withdraw from my contract for the provision of the following service. Ordered on: …
+      Name: … Address: … Signature (only if notified on paper): … Date: …
+    </blockquote>
+    <h2>5. Cancellation and end of the account</h2>
+    <p>
+      Pro can be cancelled at any time from the account (Manage subscription). It stays active until the end of the paid
+      period, with no pro rata refund outside of withdrawal (section 4). Purchased credits do not expire.
+    </p>
+    <p>
+      Deleting your account, requested by email to the publisher (see the <a href={privacy}>privacy policy</a>), ends the
+      contract. An ongoing Pro subscription is then cancelled immediately, with no refund of the current period outside
+      of withdrawal: to use it to the end, cancel it first and request deletion at the end of the period. The remaining
+      credit balance is lost, except in the case of withdrawal (section 4), a refused coefficient increase (section 2) or
+      refused new terms (section 11): use your credits before requesting deletion. An account inactive for three years
+      may be deleted, never if it has a purchased balance or an ongoing subscription.
+    </p>
+    <h2>6. Service</h2>
+    <p>
+      The app runs on your computer: Windows (64-bit), macOS (Apple silicon) and Linux (AppImage, x86-64). The assistant,
+      the Moodboard and the repository agent require an internet connection and the DS-Studio server, which may suffer
+      occasional interruptions (maintenance, a provider outage), with no effect on the guarantee in section 7; a call that
+      fails is not debited. Reading a repository and pull requests go directly to GitHub. A daily usage limit protects
+      your balance.
+    </p>
+    <p>
+      Pro includes the GitHub connection: reading a repository, a pull request of an accepted version and, on request,
+      the agent that names values without a token, debited like the assistant. The excerpts sent are shown and confirmed
+      before each sending (see the <a href={privacy}>privacy policy</a>). GitHub remains a third-party service, subject to
+      its own terms and availability.
+    </p>
+    <h2>7. Legal guarantee of conformity</h2>
+    <p>
+      DS-Studio is digital content and a digital service: you benefit from the legal guarantee of conformity of articles
+      L224-25-12 et seq. of the French Consumer Code. The app is guaranteed against lack of conformity that appears within
+      two years of its supply; the online services (assistant, Moodboard, GitHub connection) for the whole period during
+      which they are supplied to you. The updates needed to keep the app in conformity are supplied to you.
+    </p>
+    <p>
+      In the event of a defect, write to <a href="mailto:design.sys.studio@gmail.com">design.sys.studio@gmail.com</a>: you
+      are entitled to have it brought into conformity free of charge, within a reasonable time; if this is impossible, is
+      not done within that time or if the defect is serious, to a price reduction or to the termination of the contract,
+      under the conditions provided by law. DS-Studio offers no additional commercial guarantee.
+    </p>
+    <h2>8. Liability</h2>
+    <p>
+      DS-Studio suggests, you approve: tokens, fixes, proposals from the assistant or the agent and pull requests only
+      apply after your agreement, and these proposals may be inaccurate. Review them before accepting them. Your projects
+      stay on your computer and DS-Studio does not back them up: keep a copy of your projects folder. Nothing in these
+      terms limits the rights the law gives you as a consumer.
+    </p>
+    <h2>9. Account suspension</h2>
+    <p>
+      In the event of fraudulent or abusive use (circumventing the limit or the credits, reselling access, attacking the
+      server), the account may be suspended. Except in a security emergency, an email first gives you the reason and you
+      can reply to it. An account suspended by mistake is restored with its balance.
+    </p>
+    <h2>10. Licence of use</h2>
+    <p>
+      The app’s code is published under the MIT licence (see the <a href={legalNotice}>legal notice</a>). The DS-Studio
+      name, the Lenny mascot and the site’s content belong to the publisher. Your account and access to the service
+      (credits, Pro, assistant, Moodboard, updates) are personal and non-transferable: reselling them or circumventing the
+      server-side protections of the account, the credits or the limit is prohibited. What you create with DS-Studio
+      (tokens, design systems, exports) belongs to you.
+    </p>
+    <h2>11. Changes to the terms</h2>
+    <p>
+      These terms may change. New terms are announced by email to every account concerned at least 30 days before they
+      apply: you can cancel Pro or close your account before then, free of charge and with the refund of your unused
+      purchased balance. What you have already paid for remains governed by the terms accepted at the time of the order.
+    </p>
+    <h2>12. Complaints and mediation</h2>
+    <p>
+      Complaints: <a href="mailto:design.sys.studio@gmail.com">design.sys.studio@gmail.com</a>. If the complaint is not
+      resolved, you can refer the matter free of charge to the consumer mediator: CM2C (<span lang="fr">Centre de la médiation de la consommation de conciliateurs de justice</span>),{/* i18n-ignore : nom officiel */}
+      49 rue de Ponthieu, 75008 Paris, at <a
+        href="https://www.cm2c.net">www.cm2c.net</a> or <a href="mailto:contact@cm2c.net">contact@cm2c.net</a>.
+    </p>
+    <h2>13. Governing law</h2>
+    <p>French law.</p>
+  </div>
+</Base>

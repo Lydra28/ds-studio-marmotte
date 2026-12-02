@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TokenSet } from '../shared/model.js';
 import type { Config } from '../shared/project.js';
 import { exportCss } from '../shared/export.js';
+import { t } from '../shared/i18n.js';
 
 // « Site en direct » : le vrai site du projet, servi par le relais local
 // (site-relay.ts), reçoit le CSS des tokens en cours, brouillon compris, avec
@@ -49,7 +50,7 @@ export function SiteFrame({
       exportCss(
         set,
         { rename: config.github?.rename ?? {}, mobileQuery: config.github?.mobileQuery ?? '(max-width: 767.98px)' },
-        'DS-Studio · aperçu en direct',
+        t('site.cssHeader'),
       ),
     [set, config],
   );
@@ -84,7 +85,7 @@ export function SiteFrame({
       />
       {error && (
         <div className="site-frame__error" role="alert">
-          <strong>Site indisponible dans l’atelier</strong>
+          <strong>{t('site.unavailable')}</strong>
           <p>{error}</p>
         </div>
       )}
@@ -134,25 +135,25 @@ export function SiteFullscreen({
   const scale = Math.min(1, (view.w - 32) / width);
   const height = (view.h - head - 16) / scale;
   return (
-    <dialog ref={dialog} className="site-full" aria-label="Site en direct, plein écran" onClose={onClose}>
+    <dialog ref={dialog} className="site-full" aria-label={t('site.fullscreen')} onClose={onClose}>
       <div className="site-full__head">
-        <div className="devices" role="group" aria-label="Appareil">
+        <div className="devices" role="group" aria-label={t('site.device')}>
           {(Object.keys(devices) as Device[]).map((d) => (
             <button key={d} aria-pressed={device === d} onClick={() => onDevice(d)}>
               {devices[d].label}
             </button>
           ))}
         </div>
-        <select value={page} onChange={(e) => onPage(e.target.value)} aria-label="Page du site">
+        <select value={page} onChange={(e) => onPage(e.target.value)} aria-label={t('site.page')}>
           {config.site!.pages.map((p) => (
             <option key={p} value={p}>
               {p}
             </option>
           ))}
         </select>
-        <span className="hint">Échelle {Math.round(scale * 100)} %</span>
+        <span className="hint">{t('site.scale', { n: Math.round(scale * 100) })}</span>
         <button className="site-full__close" onClick={() => dialog.current?.close()}>
-          Fermer (Échap)
+          {t('site.close')}
         </button>
       </div>
       <SiteFrame
@@ -165,7 +166,7 @@ export function SiteFullscreen({
         width={width}
         height={height}
         scale={scale}
-        title={`Site en direct plein écran, ${devices[device].label}`}
+        title={t('site.frameTitle', { device: devices[device].label })}
       />
     </dialog>
   );

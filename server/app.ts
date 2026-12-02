@@ -11,6 +11,7 @@ import { ApiError, clock, ORIGIN_HEADER, originCheck, type Deps } from './core.j
 import { effectiveTier, issueLicense } from './license.js';
 import { relayRoutes, usageSummary } from './relay.js';
 import { withdrawalRoutes } from './withdrawal.js';
+import { requestLang, tr } from './i18n.js';
 
 export { ApiError, type Deps } from './core.js';
 
@@ -24,12 +25,12 @@ export function createApp(deps: Deps) {
   const account = requireAccount(deps);
 
   app.onError((err, c) => {
-    if (err instanceof ApiError) return c.json({ error: err.message }, err.status as 400);
+    if (err instanceof ApiError) return c.json({ error: err.text(requestLang(c)) }, err.status as 400);
     console.error(err);
     deps.report?.(err);
-    return c.json({ error: 'Erreur interne du serveur DS-Studio.' }, 500);
+    return c.json({ error: tr(requestLang(c), 'server.internal') }, 500);
   });
-  app.notFound((c) => c.json({ error: 'Route inconnue.' }, 404));
+  app.notFound((c) => c.json({ error: tr(requestLang(c), 'server.notFound') }, 404));
 
   // L'API n'est pas une page : aucune réponse indexée par les moteurs (Search
   // Console du 2026-11-19 : racine en 404, départ OAuth en noindex).
@@ -48,12 +49,12 @@ export function createApp(deps: Deps) {
   app.use('/v1/*', async (c, next) => {
     if (c.req.path === '/v1/health') return next();
     if (originCheck(deps, c.req.header(ORIGIN_HEADER)) !== 'bad') return next();
-    if (deps.originSecret?.enforce) return c.json({ error: 'Accès direct refusé : passer par api.design-system-studio.fr.' }, 403);
+    if (deps.originSecret?.enforce) return c.json({ error: tr(requestLang(c), 'server.app.directAccess') }, 403);
     unverified++;
     const at = clock(deps)().getTime();
     if (at - unverifiedLoggedAt >= 60_000) {
       // Chemin entre guillemets et échappé : un appelant direct ne peut pas écrire de fausses lignes.
-      console.warn(`Secret d'origine absent ou faux : ${unverified} requête(s) servie(s) quand même depuis la dernière ligne, dernière ${c.req.method} ${JSON.stringify(c.req.path.slice(0, 200))}.`);
+      console.warn(`Secret d'origine absent ou faux : ${unverified} requête(s) servie(s) quand même depuis la dernière ligne, dernière ${c.req.method} ${JSON.stringify(c.req.path.slice(0, 200))}.`); // i18n-ignore : journal
       unverified = 0;
       unverifiedLoggedAt = at;
     }
@@ -70,19 +71,19 @@ export function createApp(deps: Deps) {
     const origin = c.req.header('origin');
     const allowed = siteOrigin !== null && origin === siteOrigin && SITE_ROUTES.test(c.req.path);
     if (c.req.method === 'OPTIONS') {
-      if (!allowed) return c.json({ error: 'Origine refusée.' }, 403);
+      if (!allowed) return c.json({ error: tr(requestLang(c), 'server.app.originRefused') }, 403);
       return c.body(null, 204, {
         'access-control-allow-origin': siteOrigin,
         'access-control-allow-credentials': 'true',
         'access-control-allow-methods': 'GET, POST',
-        'access-control-allow-headers': 'content-type',
+        'access-control-allow-headers': 'content-type, x-ds-lang',
         'access-control-max-age': '600',
         vary: 'Origin',
       });
     }
     const write = c.req.method !== 'GET' && c.req.method !== 'HEAD';
     if (write && !c.req.header('authorization') && getCookie(c, COOKIE) && !allowed)
-      return c.json({ error: 'Origine refusée.' }, 403);
+      return c.json({ error: tr(requestLang(c), 'server.app.originRefused') }, 403);
     await next();
     if (allowed) {
       c.header('access-control-allow-origin', siteOrigin);
@@ -95,7 +96,7 @@ export function createApp(deps: Deps) {
   // requêtes de 100 Mo, sans compte, saturaient la mémoire du service. Le
   // relais garde la sienne (images du Mur, `MAX_BODY_BYTES` de relay.ts).
   // Après le CORS : le site lit le 413 au lieu d'une erreur d'origine.
-  const tooLarge = (c: Context) => c.json({ error: 'Requête trop lourde.' }, 413);
+  const tooLarge = (c: Context) => c.json({ error: tr(requestLang(c), 'server.app.tooLarge') }, 413);
   const jsonLimit = bodyLimit({ maxSize: MAX_JSON_BYTES, onError: tooLarge });
   const webhookLimit = bodyLimit({ maxSize: MAX_WEBHOOK_BYTES, onError: tooLarge });
   app.use('/v1/*', (c, next) => {

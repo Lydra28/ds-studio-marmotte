@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { isTokenKey, resolve, type Token, type TokenSet, type TokenValue } from '../shared/model.js';
 import { generateRamp, STANDARD_STEPS } from '../shared/palette.js';
+import { t } from '../shared/i18n.js';
 
 type Edit = (key: string, mode: string, value: TokenValue) => void;
 type Add = (key: string, token: Token) => void;
@@ -36,11 +37,11 @@ export function RampGenerator({
   const [complete, setComplete] = useState(!ramp);
   const steps = [...new Set([...existing, ...(complete || !existing.length ? STANDARD_STEPS : [])])].sort((a, b) => a - b);
   const problem = !hexPattern.test(color)
-    ? 'couleur #RRGGBB attendue'
+    ? t('ramp.problem.color')
     : !ramp && (!isTokenKey(`${name}/500`) || name === 'color/' || !name.startsWith('color/'))
-      ? 'nom de gamme : color/nom'
+      ? t('ramp.problem.name')
       : !ramp && Object.keys(set.tokens).some((k) => k.startsWith(`${name}/`))
-        ? 'cette gamme existe déjà : utiliser son bouton « Générer »'
+        ? t('ramp.problem.exists')
         : '';
   const result = problem ? [] : generateRamp(color, steps.includes(anchor) ? anchor : steps[0], steps);
   const modes = set.modes.primitives;
@@ -56,24 +57,24 @@ export function RampGenerator({
   };
 
   return (
-    <div className="ramp-gen" role="group" aria-label={ramp ? `Générer la gamme ${ramp}` : 'Nouvelle gamme'}>
+    <div className="ramp-gen" role="group" aria-label={ramp ? t('ramp.generateLabel', { ramp }) : t('ramp.new')}>
       <div className="ramp-gen__controls">
         {!ramp && (
           <label>
-            Nom
-            <input value={name} onChange={(e) => setName(e.target.value.trim())} aria-label="Nom de la nouvelle gamme" />
+            {t('ramp.name')}
+            <input value={name} onChange={(e) => setName(e.target.value.trim())} aria-label={t('ramp.nameLabel')} />
           </label>
         )}
         <label>
-          Couleur
+          {t('ramp.color')}
           <span className="ramp-gen__color">
-            <input type="color" value={hexPattern.test(color) ? color : '#000000'} onChange={(e) => setColor(e.target.value.toUpperCase())} aria-label="Couleur de base" />
-            <input value={color} onChange={(e) => setColor(e.target.value.trim().toUpperCase())} aria-label="Couleur de base en hexadécimal" />
+            <input type="color" value={hexPattern.test(color) ? color : '#000000'} onChange={(e) => setColor(e.target.value.toUpperCase())} aria-label={t('ramp.colorLabel')} />
+            <input value={color} onChange={(e) => setColor(e.target.value.trim().toUpperCase())} aria-label={t('ramp.hexLabel')} />
           </span>
         </label>
         <label>
-          Au palier
-          <select value={anchor} onChange={(e) => setAnchor(Number(e.target.value))} aria-label="Palier de la couleur de base">
+          {t('ramp.anchor')}
+          <select value={anchor} onChange={(e) => setAnchor(Number(e.target.value))} aria-label={t('ramp.anchorLabel')}>
             {steps.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -84,7 +85,7 @@ export function RampGenerator({
         {ramp && existing.length > 0 && (
           <label className="ramp-gen__check">
             <input type="checkbox" checked={complete} onChange={(e) => setComplete(e.target.checked)} />
-            Compléter de 50 à 900
+            {t('ramp.complete')}
           </label>
         )}
       </div>
@@ -100,14 +101,14 @@ export function RampGenerator({
                 <span className="chip" style={{ background: r.hex }} />
                 <strong>{r.step}</strong>
                 <code>{r.hex}</code>
-                <small>{current === null ? 'nouveau' : current === r.hex ? 'inchangé' : `avant ${current}`}</small>
+                <small>{current === null ? t('ramp.step.new') : current === r.hex ? t('ramp.step.same') : t('ramp.step.before', { value: current })}</small>
                 {/* Texte lisible sur ce palier (AA : 4,5 pour du texte courant). */}
                 <small className="ramp-gen__contrast">
-                  <span className={r.onWhite >= 4.5 ? 'ok' : ''} title="Contraste d’un texte blanc">
-                    blanc {r.onWhite.toFixed(1)}
+                  <span className={r.onWhite >= 4.5 ? 'ok' : ''} title={t('ramp.contrast.whiteTitle')}>
+                    {t('ramp.contrast.white', { value: r.onWhite.toFixed(1) })}
                   </span>{' '}
-                  <span className={r.onBlack >= 4.5 ? 'ok' : ''} title="Contraste d’un texte noir">
-                    noir {r.onBlack.toFixed(1)}
+                  <span className={r.onBlack >= 4.5 ? 'ok' : ''} title={t('ramp.contrast.blackTitle')}>
+                    {t('ramp.contrast.black', { value: r.onBlack.toFixed(1) })}
                   </span>
                 </small>
               </li>
@@ -117,10 +118,10 @@ export function RampGenerator({
       )}
       <div className="ramp-gen__actions">
         <button className="primary" disabled={!!problem} onClick={apply}>
-          Mettre en brouillon
+          {t('ramp.apply')}
         </button>
-        <button onClick={onClose}>Annuler</button>
-        <small className="hint">La couleur donnée reste exacte à son palier ; contraste en vert : texte lisible (AA).</small>
+        <button onClick={onClose}>{t('common.cancel')}</button>
+        <small className="hint">{t('ramp.hint')}</small>
       </div>
     </div>
   );

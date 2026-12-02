@@ -1,0 +1,61 @@
+---
+// Connexion de l'app par le site (cadrage du 2026-11-16) : l'app ouvre
+// cette page avec son code ; connecté, un clic « Connecter l'app » la
+// connecte (scripts/compte-app.ts). Lien créé depuis un autre réseau : le
+// serveur refuse le clic (409) et la page fait saisir le code lu dans l'app.
+// Commune aux deux langues (pages/compte/app.astro, pages/en/account/app.astro).
+import Base from '../../layouts/Base.astro';
+import OAuthButtons from '../OAuthButtons.astro';
+import { API } from '../../lib/site';
+import { langOfPath, pathFor, t } from '../../lib/i18n';
+
+const lang = langOfPath(Astro.url.pathname);
+---
+
+<Base title={t(lang, 'site.linkApp.title')} description={t(lang, 'site.linkApp.description')}>
+  <div class="page-head">
+    <h1>{t(lang, 'site.linkApp.title')}</h1>
+  </div>
+  <div class="account link-app" data-link-app={API}>
+    <p class="message" data-message role="status" aria-live="polite" hidden></p>
+
+    <div data-code-box hidden>
+      <p class="muted">{t(lang, 'site.linkApp.codeOfLink')}</p>
+      <p class="link-code" data-code></p>
+      <p class="muted">{t(lang, 'site.linkApp.warning')}</p>
+    </div>
+
+    <div data-in hidden>
+      <p>{t(lang, 'site.linkApp.account')} <strong data-email></strong></p>
+      <form data-retype hidden>
+        <label
+          >{t(lang, 'site.linkApp.codeShown')}<input
+            name="code"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            maxlength="9"
+            required
+          /></label
+        >
+        <button class="primary" type="submit">{t(lang, 'site.linkApp.title')}</button>
+      </form>
+      <div class="actions">
+        <button class="primary" type="button" data-approve>{t(lang, 'site.linkApp.title')}</button>
+        <button type="button" data-switch>{t(lang, 'site.linkApp.switch')}</button>
+      </div>
+    </div>
+
+    <div data-out hidden>
+      <p class="muted">{t(lang, 'site.linkApp.signInFirst')}</p>
+      <div class="actions">
+        <a class="button primary" href={pathFor(lang, '/compte/')} data-mail-login>{t(lang, 'site.linkApp.mailLogin')}</a>
+      </div>
+      <OAuthButtons />
+    </div>
+  </div>
+</Base>
+
+<script>
+  import '../../scripts/compte-app.ts';
+</script>

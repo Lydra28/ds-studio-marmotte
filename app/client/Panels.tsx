@@ -5,12 +5,21 @@ import { downloadText } from './api.js';
 import { rules, type Finding } from '../shared/rules.js';
 import type { ComponentDoc } from '../shared/components.js';
 import type { Config } from '../shared/project.js';
+import { t, tn } from '../shared/i18n.js';
 
+// Libellés lus à l'accès (getters), jamais au chargement du module ; mots
+// identiques dans les deux langues gardés tels quels.
 export const sourceLabel: Record<string, string> = {
-  manual: 'manuel',
+  get manual() {
+    return t('panels.source.manual');
+  },
   import: 'import',
-  undo: 'annulation',
-  correction: 'correction',
+  get undo() {
+    return t('panels.source.undo');
+  },
+  get correction() {
+    return t('panels.source.correction');
+  },
   migration: 'migration',
   codex: 'Codex (V1)',
 };
@@ -28,12 +37,24 @@ function Value({ v }: { v: TokenValue | undefined }) {
 
 // Champs d'une fiche de composant, dans l'ordre d'affichage du diff.
 const fieldLabel: Record<keyof ComponentDoc, string> = {
-  status: 'statut',
-  props: 'propriétés',
-  role: 'rôle',
-  use: 'quand l’utiliser',
-  avoid: 'quand l’éviter',
-  a11y: 'accessibilité',
+  get status() {
+    return t('panels.field.status');
+  },
+  get props() {
+    return t('panels.field.props');
+  },
+  get role() {
+    return t('panels.field.role');
+  },
+  get use() {
+    return t('panels.field.use');
+  },
+  get avoid() {
+    return t('panels.field.avoid');
+  },
+  get a11y() {
+    return t('panels.field.a11y');
+  },
   tokens: 'tokens',
 };
 const fieldText = (doc: ComponentDoc | null, f: keyof ComponentDoc) => {
@@ -47,7 +68,7 @@ const fieldText = (doc: ComponentDoc | null, f: keyof ComponentDoc) => {
 };
 
 function ComponentRows({ patch }: { patch: Extract<Patch, { kind: 'component' }> }) {
-  const label = !patch.before ? 'ajouté' : !patch.after ? 'retiré' : '';
+  const label = !patch.before ? t('panels.tag.added') : !patch.after ? t('panels.tag.removed') : '';
   const fields = (Object.keys(fieldLabel) as (keyof ComponentDoc)[]).filter(
     (f) => (fieldText(patch.before, f) || '') !== (fieldText(patch.after, f) || ''),
   );
@@ -79,7 +100,7 @@ function PatchRows({ patch }: { patch: Patch }) {
       ...Object.keys(patch.after?.$values ?? {}),
     ]),
   ];
-  const label = !patch.before ? 'ajouté' : !patch.after ? 'retiré' : '';
+  const label = !patch.before ? t('panels.tag.added') : !patch.after ? t('panels.tag.removed') : '';
   return (
     <>
       {modes
@@ -112,10 +133,14 @@ export function diffSummary(patches: Patch[]) {
     ).length;
   const part = (kind: 'token' | 'component', noun: string) => {
     const [a, c, r] = (['added', 'changed', 'removed'] as const).map((w) => count(kind, w));
-    const bits = [a && `${a} ajouté(s)`, c && `${c} modifié(s)`, r && `${r} retiré(s)`].filter(Boolean);
-    return bits.length ? `${noun} : ${bits.join(', ')}` : '';
+    const bits = [
+      a && t('panels.summary.added', { n: a }),
+      c && t('panels.summary.changed', { n: c }),
+      r && t('panels.summary.removed', { n: r }),
+    ].filter(Boolean);
+    return bits.length ? t('panels.summary.part', { noun, list: bits.join(', ') }) : '';
   };
-  return [part('token', 'Tokens'), part('component', 'Fiches')].filter(Boolean).join(' · ') || 'Aucun changement';
+  return [part('token', 'Tokens'), part('component', t('panels.summary.specs'))].filter(Boolean).join(' · ') || t('panels.summary.none');
 }
 
 // Tableau avant / après d'une liste de patchs : diff d'une proposition,
@@ -125,7 +150,7 @@ export function ChangesDialog({
   hint,
   patches,
   busy,
-  cancelLabel = 'Annuler',
+  cancelLabel = t('common.cancel'),
   onCancel,
   confirmLabel,
   onConfirm,
@@ -154,8 +179,8 @@ export function ChangesDialog({
             <thead>
               <tr>
                 <th scope="col">Token</th>
-                <th scope="col">Avant</th>
-                <th scope="col">Après</th>
+                <th scope="col">{t('panels.table.before')}</th>
+                <th scope="col">{t('panels.table.after')}</th>
               </tr>
             </thead>
             <tbody>
@@ -193,12 +218,12 @@ export function DiffDialog({
 }) {
   return (
     <ChangesDialog
-      title={`Diff · ${sourceLabel[proposal.source]} · ${proposal.patches.length} changement(s)`}
-      hint="Rien n’est écrit avant la validation."
+      title={tn('panels.diff.title', proposal.patches.length, { source: sourceLabel[proposal.source] })}
+      hint={t('panels.diff.hint')}
       patches={proposal.patches}
       busy={busy}
       onCancel={onCancel}
-      confirmLabel="Valider et enregistrer"
+      confirmLabel={t('panels.diff.confirm')}
       onConfirm={onValidate}
     />
   );
@@ -217,23 +242,23 @@ export function Corrections({
   return (
     <section className="corrections" id="corrections" aria-labelledby="h-corr">
       <div className="corrections-head">
-        <h2 id="h-corr">Corrections</h2>
+        <h2 id="h-corr">{t('panels.fixes.title')}</h2>
         {fixable.length > 0 && (
           <button className="primary" onClick={() => onFixAll(fixable)}>
-            Tout corriger ({fixable.length})
+            {t('panels.fixes.all', { n: fixable.length })}
           </button>
         )}
       </div>
       {findings.length > 0 && (
         <p className="hint">
           {fixable.length
-            ? 'Chaque correction rejoint le brouillon : rien n’est enregistré avant le diff.'
-            : 'Aucune correction automatique : ces écarts se règlent à la main (piste indiquée), ou avec Lenny.'}
+            ? t('panels.fixes.hint')
+            : t('panels.fixes.manual')}
         </p>
       )}
       {findings.length === 0 ? (
         <p className="hint">
-          Aucun écart sur {rules.length} règles : {rules.map((r) => r.label.toLowerCase()).join(', ')}.
+          {t('panels.fixes.none', { n: rules.length, list: rules.map((r) => r.label.toLowerCase()).join(', ') })}
         </p>
       ) : (
         <ul>
@@ -245,9 +270,9 @@ export function Corrections({
                 {f.message}
               </p>
               {f.fix ? (
-                <button onClick={() => onFix(f)}>Essayer {f.fixLabel}</button>
+                <button onClick={() => onFix(f)}>{t('panels.fixes.try', { label: f.fixLabel ?? '' })}</button>
               ) : (
-                f.fixLabel && <small className="hint">Piste : {f.fixLabel}</small>
+                f.fixLabel && <small className="hint">{t('panels.fixes.lead', { label: f.fixLabel })}</small>
               )}
             </li>
           ))}
@@ -274,34 +299,31 @@ export function FigmaDialog({
   const target = config?.figma;
   return (
     <dialog ref={dialog} className="diff figma-dialog" aria-labelledby="figma-title" onCancel={onClose}>
-      <h2 id="figma-title">Plugin Figma DS-Studio</h2>
+      <h2 id="figma-title">{t('panels.figma.title')}</h2>
       <p className="hint">
         {target ? (
           <>
-            Fichier cible : <code>{target.fileKey}</code>, page « {target.page} ». Le plugin refuse tout autre fichier.
+            {t('panels.figma.target.before')} <code>{target.fileKey}</code>
+            {t('panels.figma.target.after', { page: target.page })}
           </>
         ) : (
-          'Ce projet n’a pas de fichier Figma cible : le plugin peut lire ses composants, pas y transférer.'
+          t('panels.figma.noTarget')
         )}
       </p>
       <p>
-        Code d’appairage : <code className="pair">{code ?? 'plugin désactivé'}</code>
+        {t('panels.figma.code')} <code className="pair">{code ?? t('panels.figma.disabled')}</code>
       </p>
       <ol>
         <li>
-          Figma → Plugins → rechercher « DS-Studio » dans la Community (une seule fois). En développement : Figma
-          Desktop → Plugins → Développement → Importer un plugin depuis un manifeste… →{' '}
+          {t('panels.figma.step1')}{' '}
           <code>studio/figma-plugin/manifest.json</code>.
         </li>
-        <li>Ouvrir le fichier cible, lancer DS-Studio, coller le code. Fichier non identifié : coller son lien (Partager → Copier le lien).</li>
-        <li>
-          « Transférer » écrit la dernière version acceptée ; « Envoyer les composants » les renvoie ici, à relire par
-          diff.
-        </li>
+        <li>{t('panels.figma.step2')}</li>
+        <li>{t('panels.figma.step3')}</li>
       </ol>
       <div className="dialog-actions">
         <button onClick={onClose} autoFocus>
-          Fermer
+          {t('panels.close')}
         </button>
       </div>
     </dialog>
@@ -363,11 +385,11 @@ export function ExportDialog({
   };
   return (
     <dialog ref={dialog} className="diff export-dialog" aria-labelledby="export-title" onCancel={onClose}>
-      <h2 id="export-title">Exporter le code</h2>
+      <h2 id="export-title">{t('panels.export.title')}</h2>
       <p className="hint">
-        État enregistré r{revision}
-        {drafts > 0 && ` · ${drafts} changement(s) en brouillon non inclus`}
-        {Object.keys(naming.rename).length > 0 && ' · noms des variables du code du projet'}
+        {t('panels.export.saved', { revision })}
+        {drafts > 0 && tn('panels.export.drafts', drafts)}
+        {Object.keys(naming.rename).length > 0 && t('panels.export.renamed')}
       </p>
       <div className="export-tabs" role="tablist" aria-label="Format">
         {formats.map(([id, text]) => (
@@ -384,14 +406,14 @@ export function ExportDialog({
           </button>
         ))}
       </div>
-      <pre className="export-code" role="tabpanel" aria-label={`Code ${label}`} tabIndex={0}>
+      <pre className="export-code" role="tabpanel" aria-label={t('panels.export.codeLabel', { format: label })} tabIndex={0}>
         <code>{code}</code>
       </pre>
       <div className="dialog-actions">
-        <button onClick={onClose}>Fermer</button>
-        <button onClick={() => downloadText(`${slug}.${file}`, code, type)}>Télécharger</button>
+        <button onClick={onClose}>{t('panels.close')}</button>
+        <button onClick={() => downloadText(`${slug}.${file}`, code, type)}>{t('panels.export.download')}</button>
         <button className="primary" onClick={() => void copy()} autoFocus>
-          {copied ? 'Copié ✓' : 'Copier'}
+          {copied ? t('panels.export.copied') : t('panels.export.copy')}
         </button>
       </div>
     </dialog>

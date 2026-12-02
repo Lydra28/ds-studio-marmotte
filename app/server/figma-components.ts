@@ -7,6 +7,7 @@ import {
   type Components,
 } from '../shared/components.js';
 import { isTokenKey } from '../shared/model.js';
+import { t, tn } from '../shared/i18n.js';
 
 // Composants lus dans Figma (plugin DS-Studio ou agent, lecture seule)
 // convertis en fichier de fiches importable : noms corrigés par la
@@ -62,26 +63,26 @@ export function componentsFromFigma(
       c.name.replace(/[^\p{L}\p{N}\s/_-]+/gu, ' '),
     );
     const name = check.suggestion.split(' · ')[0];
-    const where = c.page ? ` (page ${c.page})` : '';
+    const where = c.page ? t('server.figmaComponents.page', { page: c.page }) : '';
     if (!componentName.test(name)) {
       report.push(
-        `ignoré : « ${c.name} »${where}, nom inutilisable → à renommer à la main`,
+        t('server.figmaComponents.ignored', { name: c.name, where }),
       );
       continue;
     }
     if (existing.has(name)) {
-      report.push(`déjà dans l'atelier : ${name}, fiche conservée`);
+      report.push(t('server.figmaComponents.exists', { name }));
       continue;
     }
     if (out[name]) {
       report.push(
-        `doublon : « ${c.name} »${where} donne aussi ${name}, seul le premier est gardé`,
+        t('server.figmaComponents.duplicate', { original: c.name, where, name }),
       );
       continue;
     }
-    if (name !== c.name) report.push(`renommé : « ${c.name} » → ${name}`);
-    if (check.issues.some((i) => i.includes('générique')))
-      report.push(`à revoir : ${name} est un nom générique`);
+    if (name !== c.name) report.push(t('server.figmaComponents.renamed', { original: c.name, name }));
+    if (check.generic)
+      report.push(t('server.figmaComponents.generic', { name }));
     const props: ComponentDoc['props'] = {};
     for (const [key, values] of Object.entries(c.props ?? {})) {
       const target = /^property \d+$/i.test(key)
@@ -89,21 +90,21 @@ export function componentsFromFigma(
         : propAlias[plain(key)];
       if (!target || props[target]) {
         report.push(
-          `propriété non reprise : ${name} « ${key} » (${values.join(', ')})`,
+          t('server.figmaComponents.propSkipped', { name, key, values: values.join(', ') }),
         );
         continue;
       }
       if (target !== key)
-        report.push(`propriété : ${name} « ${key} » → ${target}`);
+        report.push(t('server.figmaComponents.propMapped', { name, key, target }));
       const kept = [...new Set(values.map(value))];
       if (kept.length > 40)
         report.push(
-          `propriété tronquée : ${name} ${target}, 40 valeurs gardées sur ${kept.length}`,
+          t('server.figmaComponents.propTruncated', { name, target, count: kept.length }),
         );
       props[target] = kept.slice(0, 40);
     }
     for (const p of c.ignored ?? [])
-      report.push(`propriété non reprise : ${name} « ${p} »`);
+      report.push(t('server.figmaComponents.propIgnored', { name, key: p }));
     out[name] = {
       status: 'fiche',
       props,
@@ -129,7 +130,7 @@ export function componentsFromFigma(
   return {
     file,
     report: [
-      `${Object.keys(out).length} fiche(s) prête(s) sur ${raw.components.length} composant(s).`,
+      tn('server.figmaComponents.summary', Object.keys(out).length, { total: raw.components.length }),
       ...report,
     ],
   };

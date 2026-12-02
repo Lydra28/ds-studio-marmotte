@@ -53,7 +53,7 @@ export const PAGE_SCRIPT = String.raw`(() => {
   const SVG = 'http://www.w3.org/2000/svg';
   const svgs = [];
   const visible = (p) => p.display !== 'none' && p.visibility !== 'hidden' && p.opacity !== '0';
-  // Couleurs peintes par un fond : couleur unie, sinon arrêts d'un dégradé.
+  // Couleurs peintes par un fond : couleur unie, sinon arrêts d'un dégradé. // i18n-ignore : commentaire du script de page
   const paints = (p) => {
     const bg = rgb(p.backgroundColor);
     if (bg) return [bg];
@@ -68,7 +68,7 @@ export const PAGE_SCRIPT = String.raw`(() => {
   const credited = new WeakSet();
   const LINK = 'a,button,[role=button]';
   // Fond peint dans un lien ou un bouton (au moins 30 % de sa surface) : le
-  // lien compte une fois, partagé entre les couleurs peintes.
+  // lien compte une fois, partagé entre les couleurs peintes. // i18n-ignore : commentaire du script de page
   const fill = (el, list, area) => {
     if (!list.length) return;
     const link = el.closest(LINK);

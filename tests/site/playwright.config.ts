@@ -5,7 +5,9 @@ export default defineConfig({
   workers: 1,
   timeout: 15_000,
   reporter: [['list']],
-  use: { baseURL: 'http://127.0.0.1:4330', trace: 'retain-on-failure' },
+  // Visiteur francophone par défaut (pas de bandeau « This page is in French ») ;
+  // les tests du bandeau posent leur propre langue.
+  use: { baseURL: 'http://127.0.0.1:4330', locale: 'fr-FR', trace: 'retain-on-failure' },
   webServer: {
     command: 'node tests/site/server.mjs',
     // Racine de studio/ (npm run test:site), pas le dossier de cette configuration.

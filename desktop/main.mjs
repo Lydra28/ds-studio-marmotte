@@ -13,6 +13,9 @@ import { promises as fs, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveUpdateConfig } from './update-config.mjs';
+import { decideLang, LANGS } from './lang-config.mjs';
+import fr from '../i18n/fr/desktop.json' with { type: 'json' };
+import en from '../i18n/en/desktop.json' with { type: 'json' };
 
 const { autoUpdater } = electronUpdater;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,21 +41,57 @@ const readJson = (file) => {
 async function readSettings() {
   return readJson(settingsFile()) ?? {};
 }
+// Écriture par fichier temporaire puis renommage : le serveur local (langue,
+// app/server/lang.ts) ne lit jamais un settings.json à moitié écrit.
 async function writeSettings(settings) {
   await fs.mkdir(app.getPath('userData'), { recursive: true });
-  await fs.writeFile(settingsFile(), JSON.stringify(settings, null, 2));
+  const temporary = `${settingsFile()}-${process.pid}-${Date.now()}.tmp`;
+  await fs.writeFile(temporary, JSON.stringify(settings, null, 2));
+  await fs.rename(temporary, settingsFile());
+}
+
+// Langue de l'interface (version anglaise) : posée au premier lancement
+// d'après le système, gardée ensuite ; règles dans desktop/lang-config.mjs.
+// Le sélecteur de Réglages la change par le serveur local (même fichier).
+async function ensureLang() {
+  const existed = existsSync(settingsFile());
+  const settings = existed ? readJson(settingsFile()) : {};
+  const readable = !!settings && typeof settings === 'object' && !Array.isArray(settings);
+  const { lang, write } = decideLang({
+    existed,
+    readable,
+    stored: readable ? settings.lang : undefined,
+    forced: process.env.DS_STUDIO_LANG,
+    system: app.getPreferredSystemLanguages()[0] ?? app.getLocale(),
+  });
+  if (write) await writeSettings({ ...settings, lang });
+}
+
+// Textes de l'app (dialogues, menus) : langue relue dans settings.json à
+// chaque texte, le sélecteur de Réglages la change en cours de route (serveur
+// local). Absente : DS_STUDIO_LANG, sinon français (comme app/server/lang.ts).
+// Variables `{nom}` comme `fill` d'app/shared/i18n.ts.
+const DICTS = { fr, en };
+function currentLang() {
+  const stored = readJson(settingsFile())?.lang;
+  const forced = process.env.DS_STUDIO_LANG;
+  return LANGS.includes(stored) ? stored : LANGS.includes(forced) ? forced : 'fr';
+}
+function tr(key, vars) {
+  const text = DICTS[currentLang()][key] ?? fr[key] ?? key;
+  return vars ? text.replace(/\{(\w+)\}/g, (all, name) => (name in vars ? String(vars[name]) : all)) : text;
 }
 
 // Dossier des projets : choisi une fois, gardé. Le dossier par défaut reçoit
 // l'exemple Marmotte s'il est vide, pour ne pas ouvrir un atelier nu.
-async function chooseProjects(cancelLabel) {
+async function chooseProjects(cancelKey) {
   const fallback = path.join(app.getPath('documents'), appName);
   const { response } = await dialog.showMessageBox({
     type: 'question',
     title: appName,
-    message: 'Où ranger les projets ?',
-    detail: `Par défaut : ${fallback}\nOu un dossier qui contient déjà des projets DS-Studio (par exemple studio/projects).`,
-    buttons: ['Dossier par défaut', 'Choisir un dossier…', cancelLabel],
+    message: tr('desktop.projects.message'),
+    detail: tr('desktop.projects.detail', { fallback }),
+    buttons: [tr('desktop.projects.default'), tr('desktop.projects.choose'), tr(cancelKey)],
     defaultId: 0,
     cancelId: 2,
     noLink: true,
@@ -60,7 +99,7 @@ async function chooseProjects(cancelLabel) {
   if (response === 2) return null;
   let folder = fallback;
   if (response === 1) {
-    const picked = await dialog.showOpenDialog({ title: 'Dossier des projets', properties: ['openDirectory', 'createDirectory'] });
+    const picked = await dialog.showOpenDialog({ title: tr('desktop.projects.pickTitle'), properties: ['openDirectory', 'createDirectory'] });
     if (picked.canceled || !picked.filePaths[0]) return null;
     folder = picked.filePaths[0];
   }
@@ -73,14 +112,14 @@ async function chooseProjects(cancelLabel) {
     const { response: again } = await dialog.showMessageBox({
       type: 'warning',
       title: appName,
-      message: 'Ce dossier ne contient aucun projet DS-Studio.',
-      detail: `${folder}\nChoisir le dossier qui contient les projets (par exemple studio/projects), ou un dossier vide pour repartir de zéro.`,
-      buttons: ['Choisir un autre dossier', 'Utiliser quand même', cancelLabel],
+      message: tr('desktop.projects.emptyMessage'),
+      detail: tr('desktop.projects.emptyDetail', { folder }),
+      buttons: [tr('desktop.projects.chooseOther'), tr('desktop.projects.useAnyway'), tr(cancelKey)],
       defaultId: 0,
       cancelId: 2,
       noLink: true,
     });
-    if (again === 0) return chooseProjects(cancelLabel);
+    if (again === 0) return chooseProjects(cancelKey);
     if (again === 2) return null;
   }
   if (!entries.length && existsSync(path.join(root, 'projects/marmotte')))
@@ -105,9 +144,9 @@ function askLeave() {
   const options = {
     type: 'warning',
     title: appName,
-    message: 'Brouillon non validé : il sera perdu.',
-    detail: 'Pour le garder : rester, puis « Voir le diff et valider ».',
-    buttons: ['Continuer sans valider', 'Rester'],
+    message: tr('desktop.leave.message'),
+    detail: tr('desktop.leave.detail'),
+    buttons: [tr('desktop.leave.continue'), tr('desktop.leave.stay')],
     defaultId: 1,
     cancelId: 1,
     noLink: true,
@@ -178,14 +217,14 @@ if (updateConfig.enabled) {
   autoUpdater.on('update-downloaded', (info) =>
     setUpdate({ status: 'ready', available: info.version, progress: 100, checkedAt: new Date().toISOString() }),
   );
-  autoUpdater.on('error', (e) => setUpdate({ status: 'error', message: e?.message || 'Mise à jour impossible.' }));
+  autoUpdater.on('error', (e) => setUpdate({ status: 'error', message: e?.message || tr('desktop.update.failed') }));
 }
 async function checkUpdates() {
   if (!updateConfig.enabled || updateState.status === 'checking' || updateState.status === 'downloading') return;
   try {
     await autoUpdater.checkForUpdates();
   } catch (e) {
-    setUpdate({ status: 'error', message: e?.message || 'Mise à jour impossible.' });
+    setUpdate({ status: 'error', message: e?.message || tr('desktop.update.failed') });
   }
 }
 async function installUpdate() {
@@ -197,7 +236,7 @@ async function installUpdate() {
     autoUpdater.quitAndInstall();
   } catch (e) {
     quitting = leaving = false;
-    setUpdate({ status: 'error', message: e?.message || 'Mise à jour impossible.' });
+    setUpdate({ status: 'error', message: e?.message || tr('desktop.update.failed') });
   }
 }
 
@@ -221,7 +260,7 @@ function lockCaptureSession() {
 
 // Captures du Mur des DA.
 async function capture(url) {
-  if (!/^https?:\/\//.test(url)) throw new Error('Lien http(s) attendu.');
+  if (!/^https?:\/\//.test(url)) throw new Error(tr('desktop.capture.badUrl'));
   const page = new BrowserWindow({
     show: false,
     width: 1280,
@@ -229,7 +268,7 @@ async function capture(url) {
     webPreferences: { partition: CAPTURE_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, offscreen: true },
   });
   try {
-    await Promise.race([page.loadURL(url), new Promise((_, reject) => setTimeout(() => reject(new Error('Site trop lent.')), 20_000))]);
+    await Promise.race([page.loadURL(url), new Promise((_, reject) => setTimeout(() => reject(new Error(tr('desktop.capture.slow'))), 20_000))]);
     await new Promise((resolve) => setTimeout(resolve, 1200));
     return (await page.webContents.capturePage()).toJPEG(62);
   } finally {
@@ -241,8 +280,8 @@ async function capture(url) {
 // script fourni par le serveur (PAGE_SCRIPT), lu à 1280 px puis à 390 px.
 // Le résultat est revalidé côté serveur (la page peut le trafiquer).
 async function extract(url, script) {
-  if (!/^https?:\/\//.test(url)) throw new Error('Lien http(s) attendu.');
-  if (typeof script !== 'string' || !script) throw new Error('Script de lecture absent.');
+  if (!/^https?:\/\//.test(url)) throw new Error(tr('desktop.capture.badUrl'));
+  if (typeof script !== 'string' || !script) throw new Error(tr('desktop.capture.noScript'));
   const page = new BrowserWindow({
     show: false,
     width: 1280,
@@ -253,12 +292,12 @@ async function extract(url, script) {
   const late = (ms, message) => new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms));
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   try {
-    await Promise.race([page.loadURL(url), late(20_000, 'Site trop lent.')]);
+    await Promise.race([page.loadURL(url), late(20_000, tr('desktop.capture.slow'))]);
     await pause(1200);
-    const desktop = await Promise.race([page.webContents.executeJavaScript(script), late(10_000, 'Lecture trop longue.')]);
+    const desktop = await Promise.race([page.webContents.executeJavaScript(script), late(10_000, tr('desktop.capture.readSlow'))]);
     page.setContentSize(390, 844);
     await pause(800);
-    const mobile = await Promise.race([page.webContents.executeJavaScript(script), late(10_000, 'Lecture trop longue.')]);
+    const mobile = await Promise.race([page.webContents.executeJavaScript(script), late(10_000, tr('desktop.capture.readSlow'))]);
     return { desktop, mobile };
   } finally {
     page.destroy();
@@ -310,10 +349,14 @@ function startServer(projects) {
     });
     child.once('exit', (code) => {
       if (server === child) server = undefined;
-      reject(new Error(log.trim() || `Serveur arrêté (code ${code}).`));
+      // Code de sortie gardé : EXIT_BUSY dit « déjà utilisé » sans lire le texte.
+      reject(Object.assign(new Error(log.trim() || tr('desktop.start.stopped', { code })), { exitCode: code }));
     });
   });
 }
+
+// Sortie « port ou dossier déjà utilisé » du serveur local (EXIT_BUSY d'app/server/index.ts).
+const EXIT_BUSY = 3;
 
 function stopServer() {
   const child = server;
@@ -336,12 +379,10 @@ async function run(projects) {
   try {
     server = await startServer(projects);
   } catch (e) {
-    const busy = /port occupé|déjà verrouillé/i.test(e.message);
+    const busy = e.exitCode === EXIT_BUSY;
     dialog.showErrorBox(
-      `${appName} ne démarre pas`,
-      busy
-        ? `Un autre DS-Studio utilise déjà le port ${PORT} ou ce dossier de projets (un « npm start » ?). Le fermer, puis relancer l'app.\n\n${e.message}`
-        : e.message,
+      tr('desktop.start.title', { app: appName }),
+      busy ? tr('desktop.start.busy', { port: PORT, message: e.message }) : e.message,
     );
     app.quit();
     return false;
@@ -363,6 +404,9 @@ function openWindow() {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   window.once('ready-to-show', () => window.show());
+  // Menus refaits à chaque chargement : un changement de langue dans Réglages
+  // recharge la page, les menus suivent.
+  window.webContents.on('did-finish-load', () => Menu.setApplicationMenu(menu()));
   // Liens externes (PR GitHub, docs) dans le navigateur ; la fenêtre reste sur l'atelier.
   const external = (url) => /^https?:\/\//.test(url) && void shell.openExternal(url);
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -396,7 +440,7 @@ function openWindow() {
 
 async function changeProjects() {
   if (quitting) return;
-  const folder = await chooseProjects('Annuler');
+  const folder = await chooseProjects('desktop.cancel');
   if (!folder || quitting) return;
   if (!(await mayLeave()) || quitting) return;
   try {
@@ -412,28 +456,28 @@ async function changeProjects() {
 function menu() {
   return Menu.buildFromTemplate([
     {
-      label: 'Fichier',
+      label: tr('desktop.menu.file'),
       submenu: [
-        { label: 'Réglages', click: () => window?.loadURL(`${atelier}/#/reglages`) },
-        { label: 'Changer de dossier de projets…', click: () => void changeProjects() },
-        { label: 'Rechercher une mise à jour', enabled: updateConfig.enabled, click: () => void checkUpdates() },
-        { label: 'Ouvrir le dossier des réglages', click: () => void shell.openPath(app.getPath('userData')) },
+        { label: tr('desktop.menu.settings'), click: () => window?.loadURL(`${atelier}/#/reglages`) },
+        { label: tr('desktop.menu.changeFolder'), click: () => void changeProjects() },
+        { label: tr('desktop.menu.checkUpdate'), enabled: updateConfig.enabled, click: () => void checkUpdates() },
+        { label: tr('desktop.menu.openSettings'), click: () => void shell.openPath(app.getPath('userData')) },
         { type: 'separator' },
-        { role: 'quit', label: 'Quitter' },
+        { role: 'quit', label: tr('desktop.quit') },
       ],
     },
-    { role: 'editMenu', label: 'Édition' },
+    { role: 'editMenu', label: tr('desktop.menu.edit') },
     {
-      label: 'Affichage',
+      label: tr('desktop.menu.view'),
       submenu: [
-        { role: 'reload', label: 'Recharger' },
-        ...(app.isPackaged ? [] : [{ role: 'toggleDevTools', label: 'Outils de développement' }]),
+        { role: 'reload', label: tr('desktop.menu.reload') },
+        ...(app.isPackaged ? [] : [{ role: 'toggleDevTools', label: tr('desktop.menu.devTools') }]),
         { type: 'separator' },
-        { role: 'resetZoom', label: 'Taille réelle' },
-        { role: 'zoomIn', label: 'Zoom avant' },
-        { role: 'zoomOut', label: 'Zoom arrière' },
+        { role: 'resetZoom', label: tr('desktop.menu.resetZoom') },
+        { role: 'zoomIn', label: tr('desktop.menu.zoomIn') },
+        { role: 'zoomOut', label: tr('desktop.menu.zoomOut') },
         { type: 'separator' },
-        { role: 'togglefullscreen', label: 'Plein écran' },
+        { role: 'togglefullscreen', label: tr('desktop.menu.fullscreen') },
       ],
     },
   ]);
@@ -453,9 +497,10 @@ else {
       callback(permission === 'clipboard-sanitized-write'),
     );
     lockCaptureSession();
+    await ensureLang();
     Menu.setApplicationMenu(menu());
     const projects =
-      process.env.DS_STUDIO_PROJECTS || (await readSettings()).projects || (await chooseProjects('Quitter'));
+      process.env.DS_STUDIO_PROJECTS || (await readSettings()).projects || (await chooseProjects('desktop.quit'));
     if (!projects) return app.quit();
     if (await run(projects)) {
       openWindow();

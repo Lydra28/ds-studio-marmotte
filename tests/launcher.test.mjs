@@ -89,6 +89,7 @@ test(
     // publique (jamais server/ entier : dépendances à part, .env possible).
     for (const name of [
       'app',
+      'i18n',
       'server/license.ts',
       'server/license-public.pem',
       'connectors',
@@ -408,7 +409,8 @@ test(
             ),
           );
           for (const contender of contenders) {
-            assert.equal(await contender.exited, 1);
+            // Code 3 (EXIT_BUSY d'app/server/index.ts) : occupé, lu par l'app desktop.
+            assert.equal(await contender.exited, 3);
             assert.match(contender.output(), /verrouillé/);
           }
           assert.equal(

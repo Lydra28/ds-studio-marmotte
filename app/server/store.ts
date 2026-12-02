@@ -20,11 +20,14 @@ import {
   type Revision,
 } from '../shared/model.js';
 import { componentsFileSchema, isComponentsFile } from '../shared/components.js';
+import { t } from '../shared/i18n.js';
 
 export class StudioError extends Error {
   constructor(
     message: string,
     public status = 400,
+    // Code stable lu par le client à la place du texte, qui change de langue.
+    public code?: string,
   ) {
     super(message);
   }
@@ -45,14 +48,14 @@ export class Store {
     tokenSetSchema.parse(this.seed);
     await fs.mkdir(this.directory, { recursive: true, mode: 0o700 });
     if ((await fs.lstat(this.directory)).isSymbolicLink())
-      throw new StudioError('Dossier de données symbolique refusé.', 500);
+      throw new StudioError(t('server.store.symlinkDir'), 500);
     let raw: string;
     try {
       raw = await readPrivate(this.file);
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT')
         throw new StudioError(
-          'state.json inaccessible : original préservé. Le sauvegarder avant toute réparation.',
+          t('server.store.stateUnreadable'),
           500,
         );
       this.state = {
@@ -68,7 +71,7 @@ export class Store {
       this.state = parseStoredState(raw);
     } catch {
       throw new StudioError(
-        'state.json invalide : original préservé. Le sauvegarder avant toute réparation.',
+        t('server.store.stateInvalid'),
         500,
       );
     }
@@ -100,11 +103,11 @@ export class Store {
   ): Proposal {
     if (revision !== this.state.revision)
       throw new StudioError(
-        'Le Design System a changé : recharger et refaire la proposition.',
+        t('server.store.changed'),
         409,
       );
     const patches = diff(this.state.set, next);
-    if (!patches.length) throw new StudioError('Aucune modification.');
+    if (!patches.length) throw new StudioError(t('server.store.noChange'));
     if (this.proposals.size >= 100)
       this.proposals.delete(this.proposals.keys().next().value!);
     const proposal = { id: randomUUID(), revision, source, patches };
@@ -142,7 +145,7 @@ export class Store {
     for (const c of Object.keys(current) as (keyof typeof current)[])
       if (current[c].join(',') !== set.modes[c].join(','))
         throw new StudioError(
-          `Modes différents pour ${c} : ${set.modes[c].join(', ')} au lieu de ${current[c].join(', ')}. Une migration est nécessaire.`,
+          t('server.store.modesDiffer', { collection: c, got: set.modes[c].join(', '), expected: current[c].join(', ') }),
         );
     // Un jeu de tokens sans fiches ne retire pas les fiches existantes.
     if (!set.components && this.state.set.components)
@@ -151,11 +154,11 @@ export class Store {
   }
   proposeUndo(revision: number, id: string) {
     const event = this.state.history.find((r) => r.id === id);
-    if (!event) throw new StudioError('Révision inconnue.', 404);
+    if (!event) throw new StudioError(t('server.store.unknownRevision'), 404);
     for (const p of event.patches)
       if (!sameToken(patchTarget(this.state.set, p), p.after))
         throw new StudioError(
-          `Conflit sur ${p.key} : un changement plus récent serait perdu.`,
+          t('server.store.conflict', { key: p.key }),
           409,
         );
     let next: TokenSet;
@@ -163,7 +166,7 @@ export class Store {
       next = applyPatches(this.state.set, event.patches, 'before');
     } catch (e) {
       throw new StudioError(
-        `Annulation impossible : ${(e as Error).message}`,
+        t('server.store.undoFailed', { message: (e as Error).message }),
         409,
       );
     }
@@ -174,15 +177,15 @@ export class Store {
       const p = this.proposals.get(id);
       if (!p)
         throw new StudioError(
-          'Proposition inconnue ou expirée : refaire le diff.',
+          t('server.store.proposalUnknown'),
           404,
         );
       if (p.revision !== this.state.revision)
-        throw new StudioError('Proposition périmée : refaire le diff.', 409);
+        throw new StudioError(t('server.store.proposalStale'), 409);
       const raw = await readPrivate(this.file);
       if (this.hash(raw) !== this.digest)
         throw new StudioError(
-          'Données modifiées hors application : redémarrer pour les relire.',
+          t('server.store.modifiedOutside'),
           409,
         );
       const next: State = {
@@ -216,7 +219,7 @@ export class Store {
     const raw = JSON.stringify(state, null, 2) + '\n';
     if (Buffer.byteLength(raw) > 10_000_000)
       throw new StudioError(
-        'Historique trop volumineux : exporter et archiver avant de continuer.',
+        t('server.store.historyTooBig'),
         507,
       );
     await atomicWrite(this.file, raw);
@@ -230,9 +233,9 @@ export function parseStoredState(raw: string): State {
     input?.version === 1 ? migrateV1State(input) : input,
   );
   if (state.history.length !== state.revision)
-    throw new Error('Historique incohérent');
+    throw new Error('Historique incohérent'); // i18n-ignore : relecture interne, remplacée par stateInvalid
   for (const [i, r] of state.history.entries())
-    if (r.revision !== i + 1) throw new Error('Historique non ordonné');
+    if (r.revision !== i + 1) throw new Error('Historique non ordonné'); // i18n-ignore : relecture interne, remplacée par stateInvalid
   // Relecture inverse : chaque patch doit réellement correspondre à l'état enregistré.
   let set = structuredClone(state.set);
   for (const r of [...state.history].reverse()) {
@@ -240,7 +243,7 @@ export function parseStoredState(raw: string): State {
       throw new Error('Doublon');
     for (const p of r.patches)
       if (!sameToken(patchTarget(set, p), p.after))
-        throw new Error('Patch incohérent');
+        throw new Error('Patch incohérent'); // i18n-ignore : relecture interne, remplacée par stateInvalid
     set = applyPatches(set, r.patches, 'before');
   }
   return state;

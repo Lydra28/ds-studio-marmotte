@@ -3,6 +3,7 @@ import { createProject, getGithub, githubAction, type AccountStatus, type Github
 import { accountChanged, ACCOUNT_HASH, Avatar, FigmaMark, GithubMark, GlassBadge, rememberStart, useAccount } from './Chrome.js';
 import { LOGO_64, LOGO_64_EYES } from './sprites.js';
 import { AccountSection } from './Settings.js';
+import { t } from '../shared/i18n.js';
 
 // Pop-in d'accueil (cadrage navigation et UX du 2026-11-14) : trois étapes,
 // Compte DS-Studio, GitHub, Figma, chacune avec son motion ; trois points,
@@ -12,11 +13,9 @@ import { AccountSection } from './Settings.js';
 // réduit les animations : chaque motion montre alors son état final.
 
 export type Step = 'account' | 'github' | 'figma';
-const STEPS: { id: Step; label: string }[] = [
-  { id: 'account', label: 'Compte DS-Studio' },
-  { id: 'github', label: 'GitHub' },
-  { id: 'figma', label: 'Figma' },
-];
+const STEPS: { id: Step }[] = [{ id: 'account' }, { id: 'github' }, { id: 'figma' }];
+// Lu au rendu (langue posée après les imports) ; GitHub et Figma sont des noms propres.
+const stepLabel = (id: Step) => (id === 'account' ? t('onboarding.step.account') : id === 'github' ? 'GitHub' : 'Figma');
 
 // « Pop-in passée » : pour ce lancement seulement (sessionStorage). Tant
 // qu'aucun compte n'est connecté, elle s'ouvre d'office à chaque lancement
@@ -94,7 +93,7 @@ export function Onboarding({
       }}
       onClose={close}
     >
-      <button className="icon-btn onb-close" onClick={close} aria-label="Fermer la présentation" title="Fermer">
+      <button className="icon-btn onb-close" onClick={close} aria-label={t('onboarding.close')} title={t('onboarding.closeShort')}>
         <svg width="12" height="12" viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true">
           <path fill="currentColor" d="M1 1h2v2H1z M3 3h2v2H3z M5 5h2v2H5z M7 7h2v2H7z M9 9h2v2H9z M9 1h2v2H9z M7 3h2v2H7z M3 7h2v2H3z M1 9h2v2H1z" />
         </svg>
@@ -113,14 +112,14 @@ export function Onboarding({
       </div>
       <div className="onb-foot">
         <button onClick={() => go(i - 1)} disabled={i === 0}>
-          Retour
+          {t('onboarding.back')}
         </button>
-        <div className="onb-dots" role="group" aria-label="Étapes de la présentation">
+        <div className="onb-dots" role="group" aria-label={t('onboarding.dots')}>
           {STEPS.map((s, j) => (
             <button
               key={s.id}
               className="onb-dot"
-              aria-label={`Étape ${j + 1} sur 3 : ${s.label}`}
+              aria-label={t('onboarding.dot', { n: j + 1, label: stepLabel(s.id) })}
               aria-current={j === i ? 'step' : undefined}
               onClick={() => go(j)}
             />
@@ -128,11 +127,11 @@ export function Onboarding({
         </div>
         {i < STEPS.length - 1 ? (
           <button className="onb-next" ref={next} onClick={() => go(i + 1)}>
-            Suivant
+            {t('onboarding.next')}
           </button>
         ) : (
           <button className="primary" ref={next} onClick={close}>
-            C’est parti
+            {t('onboarding.finish')}
           </button>
         )}
       </div>
@@ -145,20 +144,20 @@ function AccountStep({ account }: { account: AccountStatus | undefined }) {
   const connected = account?.status === 'connected';
   return (
     <>
-      <h2 id="onb-title" tabIndex={-1}>Compte DS-Studio</h2>
-      <p className="onb-lead">Il active Lenny, l’assistant, et le Mur des DA. Vos projets restent sur cet ordinateur.</p>
+      <h2 id="onb-title" tabIndex={-1}>{t('onboarding.step.account')}</h2>
+      <p className="onb-lead">{t('onboarding.account.lead')}</p>
       {connected ? (
         <div className="onb-done" role="status">
           <Avatar account={account} />
           <span>
-            Connecté : <strong className="mono">{account.email}</strong>
+            {t('onboarding.account.connected')} <strong className="mono">{account.email}</strong>
           </span>
           {account.tier === 'pro' && <GlassBadge>Pro</GlassBadge>}
         </div>
       ) : account ? (
         <AccountSection account={account} onChange={() => accountChanged()} compact />
       ) : (
-        <p className="hint">Chargement…</p>
+        <p className="hint">{t('app.loading')}</p>
       )}
     </>
   );
@@ -279,13 +278,10 @@ function GithubStep({
   };
   return (
     <>
-      <h2 id="onb-title" tabIndex={-1}>Dépôt GitHub</h2>
-      <p className="onb-lead">
-        DS-Studio lit le design system de votre dépôt, vous le modifiez ici, et chaque version acceptée part en pull request sur une
-        branche. Vous mergez vous-même.
-      </p>
+      <h2 id="onb-title" tabIndex={-1}>{t('onboarding.github.title')}</h2>
+      <p className="onb-lead">{t('onboarding.github.lead')}</p>
       {!connected ? (
-        <p className="hint">Connecter d’abord le compte DS-Studio (étape précédente).</p>
+        <p className="hint">{t('onboarding.github.accountFirst')}</p>
       ) : !gh ? (
         error ? (
           <div className="form-actions">
@@ -295,24 +291,24 @@ function GithubStep({
                 void load();
               }}
             >
-              Réessayer
+              {t('common.retry')}
             </button>
           </div>
         ) : (
-          <p className="hint">Chargement…</p>
+          <p className="hint">{t('app.loading')}</p>
         )
       ) : !gh.pro ? (
         <div className="onb-action">
           <button className="github-btn" disabled>
             <GithubMark size={18} />
-            Continuer avec GitHub
+            {t('onboarding.github.continue')}
           </button>
           <p className="onb-pro">
             <GlassBadge>Pro</GlassBadge>
             <span>
-              GitHub fait partie de DS-Studio Pro.{' '}
+              {t('onboarding.github.proOnly')}{' '}
               <a href={ACCOUNT_HASH} onClick={onAccount}>
-                Voir sur la page Compte
+                {t('onboarding.github.seeAccount')}
               </a>
             </span>
           </p>
@@ -322,19 +318,20 @@ function GithubStep({
           {gh.userCode ? (
             <>
               <p>
-                Saisir ce code sur <span className="mono">{gh.verificationUri}</span> :
+                {t('github.enterCode.before')} <span className="mono">{gh.verificationUri}</span>
+                {t('github.enterCode.after')}
               </p>
-              <p className="mono github-user-code" aria-label="Code GitHub">
+              <p className="mono github-user-code" aria-label={t('github.codeLabel')}>
                 {gh.userCode}
               </p>
             </>
           ) : (
-            <p className="hint">Connexion GitHub en attente…</p>
+            <p className="hint">{t('shell.githubPending')}</p>
           )}
           <div className="form-actions">
-            {gh.verificationUri && <button onClick={() => openUrl(gh.verificationUri!)}>Ouvrir GitHub</button>}
+            {gh.verificationUri && <button onClick={() => openUrl(gh.verificationUri!)}>{t('github.open')}</button>}
             <button disabled={busy} onClick={cancel}>
-              Annuler
+              {t('common.cancel')}
             </button>
           </div>
         </div>
@@ -343,21 +340,21 @@ function GithubStep({
           <div className="onb-done" role="status">
             <GithubMark size={18} />
             <span>
-              Connecté en tant que <strong className="mono">{gh.login}</strong>
+              {t('shell.connectedAs')} <strong className="mono">{gh.login}</strong>
             </span>
           </div>
           {repos === null ? (
             reposFailed ? (
               <div className="form-actions">
-                <button onClick={readRepos}>Relire mes dépôts</button>
+                <button onClick={readRepos}>{t('onboarding.github.reloadRepos')}</button>
               </div>
             ) : (
-              <p className="hint">Lecture des dépôts…</p>
+              <p className="hint">{t('onboarding.github.readingRepos')}</p>
             )
           ) : repos.length ? (
             <div className="onb-repo">
               <label>
-                Dépôt à ouvrir
+                {t('onboarding.github.repoToOpen')}
                 <select
                   value={repo}
                   onChange={(e) => {
@@ -368,20 +365,20 @@ function GithubStep({
                   {repos.map((r) => (
                     <option key={r.fullName} value={r.fullName}>
                       {r.fullName}
-                      {r.private ? ' (privé)' : ''}
+                      {r.private ? t('github.private') : ''}
                     </option>
                   ))}
                 </select>
               </label>
               <button className="primary" disabled={busy || !repo} onClick={() => void create()}>
-                Créer le projet depuis ce dépôt
+                {t('onboarding.github.createFromRepo')}
               </button>
             </div>
           ) : (
             <div className="form-actions">
-              <p className="hint">Aucun dépôt accessible : ajouter DS-Studio à un dépôt sur GitHub.</p>
-              <button onClick={() => openUrl(gh.installUrl)}>Ajouter un dépôt</button>
-              <button onClick={readRepos}>Relire mes dépôts</button>
+              <p className="hint">{t('github.noRepos')}</p>
+              <button onClick={() => openUrl(gh.installUrl)}>{t('github.addRepo')}</button>
+              <button onClick={readRepos}>{t('onboarding.github.reloadRepos')}</button>
             </div>
           )}
         </div>
@@ -389,9 +386,9 @@ function GithubStep({
         <div className="onb-action">
           <button className="github-btn" disabled={busy} onClick={() => void start()}>
             <GithubMark size={18} />
-            Continuer avec GitHub
+            {t('onboarding.github.continue')}
           </button>
-          <p className="hint">Un code s’affiche ici, à saisir sur github.com. Puis choisir les dépôts que DS-Studio peut lire.</p>
+          <p className="hint">{t('onboarding.github.codeHint')}</p>
         </div>
       )}
       {gh?.message && (
@@ -413,22 +410,18 @@ function FigmaStep({ plugin }: { plugin: string | null }) {
   return (
     <>
       <h2 id="onb-title" className="with-mark" tabIndex={-1}>
-        Le plugin Figma
-        <GlassBadge>Bientôt disponible</GlassBadge>
+        {t('onboarding.figma.title')}
+        <GlassBadge>{t('onboarding.figma.soon')}</GlassBadge>
       </h2>
-      <p className="onb-lead">
-        Il envoie la version acceptée dans le fichier Figma (variables et styles) et renvoie les composants ici, à relire par
-        diff.
-      </p>
+      <p className="onb-lead">{t('onboarding.figma.lead')}</p>
       <ol className="onb-list">
+        <li>{t('onboarding.figma.install')}</li>
         <li>
-          Dans Figma : Plugins, rechercher « DS-Studio » dans la Community (en cours de validation par Figma), puis l’ajouter.
+          {t('onboarding.figma.pair.before')}{' '}
+          {plugin ? <code className="pair">{plugin}</code> : t('onboarding.figma.pairFallback')}
+          {t('onboarding.figma.pair.after')}
         </li>
-        <li>
-          Ouvrir le fichier, lancer DS-Studio et coller le code d’appairage :{' '}
-          {plugin ? <code className="pair">{plugin}</code> : 'il s’affiche dans le bouton Figma de chaque projet'}.
-        </li>
-        <li>« Transférer » écrit la dernière version acceptée ; « Envoyer les composants » les renvoie ici.</li>
+        <li>{t('onboarding.figma.use')}</li>
       </ol>
     </>
   );

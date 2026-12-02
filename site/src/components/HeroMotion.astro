@@ -8,6 +8,9 @@
 // fixe. Hors écran : animation en pause (scripts/hero-motion.ts).
 import '../styles/hero-motion.css';
 import { ASSISTANT_64, type Rect } from '../../../app/client/sprites.ts';
+import { langOfPath, t } from '../lib/i18n';
+
+const lang = langOfPath(Astro.url.pathname);
 
 // Plages de même caractère fusionnées (même calcul que Mascot.tsx).
 const runs = (char: string): Rect[] =>
@@ -27,23 +30,23 @@ const tokens = [
 ];
 ---
 
-<div class="hm" role="img" aria-label="Animation : DS-Studio se connecte à GitHub, la couleur de marque change sur la planche, l’avant et l’après se comparent, puis une pull request est ouverte et le site en ligne prend la nouvelle couleur.">
+<div class="hm" role="img" aria-label={t(lang, 'site.hero.label')}>
   <div class="hm-stage">
   <div class="hm-win">
     <div class="hm-bar">
       <span class="hm-name">DS-Studio</span>
       <span class="hm-proj">Marmotte</span>
-      <span class="hm-cmp">Comparer</span>
+      <span class="hm-cmp">{t(lang, 'site.hero.compare')}</span>
       <span class="hm-gh">
-        <span class="hm-a">Connecter GitHub</span>
+        <span class="hm-a">{t(lang, 'site.hero.connectGithub')}</span>
         <span class="hm-b">marmotte-site</span>
         <i class="hm-pro">Pro</i>
       </span>
-      <span class="hm-accept">Accepter</span>
+      <span class="hm-accept">{t(lang, 'site.hero.accept')}</span>
     </div>
     <div class="hm-body">
       <div class="hm-board">
-        <p class="hm-h">Couleurs</p>
+        <p class="hm-h">{t(lang, 'site.hero.colors')}</p>
         <div class="hm-row">
           <span class="hm-sw hm-sw--brand"></span>
           <span class="hm-tk">bg/brand</span>
@@ -65,7 +68,7 @@ const tokens = [
         }
       </div>
       <div class="hm-preview">
-        <span class="hm-url"><span class="hm-a">Aperçu en direct</span><span class="hm-b">marmotte.fr · en ligne</span></span>
+        <span class="hm-url"><span class="hm-a">{t(lang, 'site.hero.livePreview')}</span><span class="hm-b">{t(lang, 'site.hero.online')}</span></span>
         <div class="hm-site">
           <span class="hm-site-nav"></span>
           <span class="hm-site-title"></span>
@@ -78,7 +81,7 @@ const tokens = [
     </div>
     <div class="hm-compare">
       <div class="hm-half hm-half--before">
-        <b>Avant</b>
+        <b>{t(lang, 'site.hero.before')}</b>
         <div class="hm-site">
           <span class="hm-site-nav"></span>
           <span class="hm-site-title"></span>
@@ -88,7 +91,7 @@ const tokens = [
         </div>
       </div>
       <div class="hm-half hm-half--after">
-        <b>Après</b>
+        <b>{t(lang, 'site.hero.after')}</b>
         <div class="hm-site">
           <span class="hm-site-nav"></span>
           <span class="hm-site-title"></span>
@@ -101,8 +104,8 @@ const tokens = [
     <div class="hm-pr">
       <span class="hm-pr-dot"></span>
       <span class="hm-pr-text">
-        <span class="hm-a">Pull request ouverte</span>
-        <span class="hm-b">Mergée · site mis à jour</span>
+        <span class="hm-a">{t(lang, 'site.hero.prOpen')}</span>
+        <span class="hm-b">{t(lang, 'site.hero.merged')}</span>
       </span>
       <span class="hm-pr-branch">ds-studio/design-system</span>
     </div>

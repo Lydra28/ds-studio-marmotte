@@ -61,7 +61,7 @@ if (sentryDsn) {
     environment: env.RENDER ? 'production' : 'development',
     tracesSampleRate: 0,
   });
-  if (env.SENTRY_TEST_EVENT) Sentry.captureMessage(`Test Sentry au démarrage de ${version}`);
+  if (env.SENTRY_TEST_EVENT) Sentry.captureMessage(`Test Sentry au démarrage de ${version}`); // i18n-ignore : journal
 }
 
 // `DATABASE_URL=memory` : Postgres en mémoire (PGlite, dépendance de
@@ -69,11 +69,11 @@ if (sentryDsn) {
 // perdu à l'arrêt. Render fournit une vraie URL.
 const url = required('DATABASE_URL');
 const db = url === 'memory' ? await memoryDb() : await pgDb(url);
-if (url === 'memory') console.warn('Base en mémoire : données perdues à l’arrêt (développement seulement).');
+if (url === 'memory') console.warn('Base en mémoire : données perdues à l’arrêt (développement seulement).'); // i18n-ignore : journal
 else await waitForDb(db);
 // Dossier des migrations résolu depuis `server/`, pas depuis le bundle.
 const applied = await migrate(db, fileURLToPath(new URL('migrations/', dir)));
-if (applied.length) console.log(`Migrations appliquées : ${applied.join(', ')}`);
+if (applied.length) console.log(`Migrations appliquées : ${applied.join(', ')}`); // i18n-ignore : journal
 
 const port = Number(env.PORT ?? 8787);
 // Mails : Resend avec sa clé ; sans clé (développement), les mails et leurs
@@ -92,22 +92,22 @@ if (env.LICENSE_PRIVATE_KEY) {
   // émise ne sera acceptée : on refuse de démarrer.
   const committed = await readFile(new URL('license-public.pem', dir), 'utf8').catch(() => '');
   if (committed && committed.trim() !== keys.publicKeyPem.trim()) {
-    console.error('LICENSE_PRIVATE_KEY ne correspond pas à server/license-public.pem : licences invalides, arrêt.');
+    console.error('LICENSE_PRIVATE_KEY ne correspond pas à server/license-public.pem : licences invalides, arrêt.'); // i18n-ignore : journal
     process.exit(1);
   }
 } else {
   keys = generateKeys();
-  console.warn('LICENSE_PRIVATE_KEY absente : clé de licence éphémère (développement seulement).');
+  console.warn('LICENSE_PRIVATE_KEY absente : clé de licence éphémère (développement seulement).'); // i18n-ignore : journal
 }
 // Clé OpenRouter du serveur (dédiée, avec limite de dépense) : sans elle,
 // le relais répond 503 et le reste fonctionne.
 const openRouterKey = env.OPENROUTER_API_KEY ?? '';
-if (!openRouterKey) console.warn('OPENROUTER_API_KEY absente : relais OpenRouter désactivé (503).');
+if (!openRouterKey) console.warn('OPENROUTER_API_KEY absente : relais OpenRouter désactivé (503).'); // i18n-ignore : journal
 // Stripe (lot 4) : clé secrète et secret de signature du webhook, test ou
 // live ensemble ; sans eux, les routes de paiement répondent 503.
 const stripeKey = env.STRIPE_SECRET_KEY ?? '';
 const stripeWebhookSecret = env.STRIPE_WEBHOOK_SECRET ?? '';
-if (!stripeKey || !stripeWebhookSecret) console.warn('STRIPE_SECRET_KEY ou STRIPE_WEBHOOK_SECRET absente : paiement désactivé (503).');
+if (!stripeKey || !stripeWebhookSecret) console.warn('STRIPE_SECRET_KEY ou STRIPE_WEBHOOK_SECRET absente : paiement désactivé (503).'); // i18n-ignore : journal
 else console.log(`Stripe en mode ${isLiveKey(stripeKey) ? 'LIVE' : 'test'}.`);
 const siteUrl = env.SITE_URL ? env.SITE_URL.replace(/\/+$/, '') : undefined;
 // Connexion avec Google et GitHub (2026-11-16) : identifiant et secret du
@@ -119,18 +119,18 @@ const oauth = {
   github: oauthClient(env.GITHUB_CLIENT_ID, env.GITHUB_CLIENT_SECRET),
 };
 for (const [name, client] of Object.entries(oauth))
-  if (!client) console.warn(`Connexion ${name === 'google' ? 'Google' : 'GitHub'} désactivée (identifiant ou secret OAuth absent).`);
+  if (!client) console.warn(`Connexion ${name === 'google' ? 'Google' : 'GitHub'} désactivée (identifiant ou secret OAuth absent).`); // i18n-ignore : journal
 // Secret d'origine (revue du 2026-11-13, n° 9) : même valeur que l'en-tête
 // ajouté par la règle Cloudflare ; ORIGIN_SECRET_ENFORCE=1 refuse les requêtes
 // sans lui (second temps, après vérification par /v1/health).
 const originSecret = env.ORIGIN_SECRET ?? '';
 if (originSecret && originSecret.length < 32) {
-  console.error('ORIGIN_SECRET trop court (moins de 32 caractères) : arrêt.');
+  console.error('ORIGIN_SECRET trop court (moins de 32 caractères) : arrêt.'); // i18n-ignore : journal
   process.exit(1);
 }
 const enforceOrigin = env.ORIGIN_SECRET_ENFORCE === '1';
-if (!originSecret) console.warn(`ORIGIN_SECRET absent : accès direct à l'origine non contrôlé${enforceOrigin ? ' (ORIGIN_SECRET_ENFORCE ignoré)' : ''}.`);
-else console.log(`Secret d'origine : ${enforceOrigin ? 'requêtes sans lui refusées' : 'requêtes sans lui notées, servies'}.`);
+if (!originSecret) console.warn(`ORIGIN_SECRET absent : accès direct à l'origine non contrôlé${enforceOrigin ? ' (ORIGIN_SECRET_ENFORCE ignoré)' : ''}.`); // i18n-ignore : journal
+else console.log(`Secret d'origine : ${enforceOrigin ? 'requêtes sans lui refusées' : 'requêtes sans lui notées, servies'}.`); // i18n-ignore : journal
 const app = createApp({
   db,
   mailer,
@@ -168,7 +168,7 @@ const runPurge = () =>
       if (r.errors.length && sentryDsn) Sentry.captureMessage(`Conservation : ${r.errors.length} erreur(s)`);
     },
     (err) => {
-      console.error('Conservation en échec :', err);
+      console.error('Conservation en échec :', err); // i18n-ignore : journal
       if (sentryDsn) Sentry.captureException(err);
     },
   );

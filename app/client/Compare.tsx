@@ -4,6 +4,7 @@ import type { Config } from '../shared/project.js';
 import { getConfig, setSiteUrl, type VersionSummary } from './api.js';
 import { devices, SiteFrame, type Device } from './Site.js';
 import { PreviewGap, previewSrc, ScreenPicker, type Screen } from './DesignSystem.js';
+import { locale, t } from '../shared/i18n.js';
 
 // Comparer (vue Versions, refondue le 2026-11-14 avec Romain) : deux rendus
 // côte à côte, en grand. « Après » = ce que tu modifies (brouillon, sinon
@@ -91,26 +92,26 @@ function SiteAddress({ current, onSaved }: { current: string | null; onSaved: (c
   };
   if (!open)
     return (
-      <button onClick={() => setOpen(true)}>{current ? 'Changer l’adresse du site' : 'Ajouter l’adresse du site'}</button>
+      <button onClick={() => setOpen(true)}>{current ? t('compare.address.change') : t('compare.address.add')}</button>
     );
   return (
-    <form className="site-address" onSubmit={submit} aria-label="Adresse du site">
+    <form className="site-address" onSubmit={submit} aria-label={t('compare.address.label')}>
       <label>
-        Adresse du site
+        {t('compare.address.label')}
         <input
           type="url"
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          placeholder="https://exemple.fr"
+          placeholder={t('compare.address.placeholder')}
           required
           autoFocus
         />
       </label>
       <button type="submit" className="primary" disabled={busy}>
-        Enregistrer l’adresse
+        {t('compare.address.save')}
       </button>
       <button type="button" onClick={() => setOpen(false)}>
-        Annuler
+        {t('common.cancel')}
       </button>
       {error && (
         <p className="site-address__error" role="alert">
@@ -185,14 +186,14 @@ export default function CompareView({
   };
 
   const accepted = new Map(versions.map((v) => [v.revision, v]));
-  const name = (i: number) => (i === SITE ? 'Site actuel' : i === 0 ? 'Départ' : accepted.has(i) ? `v${i}` : `r${i}`);
+  const name = (i: number) => (i === SITE ? t('compare.name.site') : i === 0 ? t('compare.name.start') : accepted.has(i) ? `v${i}` : `r${i}`);
   const when = (i: number) => {
     const r = i >= 1 ? state.history[i - 1] : undefined;
-    return r ? new Date(r.date).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+    return r ? new Date(r.date).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' }) : '';
   };
   const beforeLabel =
-    at === SITE ? 'Site actuel, sans DS-Studio' : at === 0 ? 'Départ du projet' : `${name(at)} · ${when(at)}`;
-  const afterLabel = draft ? 'Modifications en cours' : `Enregistré · ${name(state.revision)}`;
+    at === SITE ? t('compare.before.site') : at === 0 ? t('compare.before.start') : `${name(at)} · ${when(at)}`;
+  const afterLabel = draft ? t('compare.after.draft') : t('compare.after.saved', { name: name(state.revision) });
   const before = at === SITE ? state.set : sets[at];
   const after = draft ? draftSet : state.set;
   const same = at === state.revision && !draft;
@@ -241,17 +242,17 @@ export default function CompareView({
     const set = side === 'left' ? before : after;
     const label = side === 'left' ? beforeLabel : afterLabel;
     const raw = side === 'left' && at === SITE;
-    const title = `${side === 'left' ? 'Gauche' : 'Droite'} : ${label}`;
+    const title = t(side === 'left' ? 'compare.frameTitle.left' : 'compare.frameTitle.right', { label });
     const props = { width, height, scale, title, onScroll: side === 'left' ? fromLeft : fromRight, follow: follow[side] };
     return (
       <figure className={`compare__side compare__side--${side === 'left' ? 'before' : 'after'}`}>
         <figcaption>
-          <span className="compare__tag">{side === 'left' ? 'Avant' : 'Après'}</span>
+          <span className="compare__tag">{side === 'left' ? t('compare.before') : t('compare.after')}</span>
           <span className="compare__what">{label}</span>
         </figcaption>
         {raw && content !== 'site' ? (
           <p className="hint" style={{ width: width * scale }}>
-            Le site actuel se compare sur le contenu « Site » seulement.
+            {t('compare.siteOnly')}
           </p>
         ) : content === 'site' && site ? (
           <SiteFrame key={`${device}-${page}-${raw}`} slug={slug} relay={relay!} config={config} set={set} page={page} raw={raw} {...props} />
@@ -263,12 +264,12 @@ export default function CompareView({
   };
 
   return (
-    <section className="site-view compare" aria-label="Comparaison côte à côte">
+    <section className="site-view compare" aria-label={t('compare.region')}>
       <div className="compare__time">
         <span className="compare__time-label" aria-hidden="true">
-          Avant
+          {t('compare.before')}
         </span>
-        <button className="timeline__play" onClick={play} aria-label={playing ? 'Mettre en pause' : 'Rejouer l’historique'}>
+        <button className="timeline__play" onClick={play} aria-label={playing ? t('compare.pause') : t('compare.replay')}>
           {playing ? '❚❚' : '▶'}
         </button>
         <div className="timeline__track">
@@ -278,7 +279,7 @@ export default function CompareView({
             max={max}
             step={1}
             value={at}
-            aria-label="Version avant"
+            aria-label={t('compare.slider')}
             aria-valuetext={beforeLabel}
             disabled={max === min}
             onChange={(e) => {
@@ -301,11 +302,11 @@ export default function CompareView({
       </div>
       {same && (
         <p className="hint compare__same" role="status">
-          Avant et après sont identiques : faire glisser le curseur vers une version plus ancienne.
+          {t('compare.same')}
         </p>
       )}
       <div className="compare__tools">
-        <ScreenPicker value={content} onChange={setContent} site={!!site} label="Contenu comparé" />
+        <ScreenPicker value={content} onChange={setContent} site={!!site} label={t('compare.content')} />
         {relay && (
           <SiteAddress
             key={config.site?.url ?? ''}
@@ -317,7 +318,7 @@ export default function CompareView({
             }}
           />
         )}
-        <div className="devices" role="group" aria-label="Appareil">
+        <div className="devices" role="group" aria-label={t('compare.device')}>
           {(Object.keys(devices) as Device[]).map((d) => (
             <button key={d} aria-pressed={device === d} onClick={() => setDevice(d)}>
               {devices[d].label}
@@ -337,7 +338,7 @@ export default function CompareView({
           </label>
         )}
         <label>
-          <input type="checkbox" checked={linked} onChange={(e) => setLinked(e.target.checked)} /> Défilement lié
+          <input type="checkbox" checked={linked} onChange={(e) => setLinked(e.target.checked)} /> {t('compare.linkedScroll')}
         </label>
         {content !== 'site' && <PreviewGap set={after} site={!!site} />}
       </div>

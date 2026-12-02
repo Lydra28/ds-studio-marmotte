@@ -10,6 +10,7 @@ import { createStudioServer } from '../app/server/http.js';
 import { acceptVersion } from '../app/server/versions.js';
 import { loadPluginCode, PLUGIN_CONTRACT } from '../app/server/plugin.js';
 import { fakeAccount } from './fake-account.js';
+import { setLang } from '../app/shared/i18n.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -201,7 +202,7 @@ test('plugin Figma : contrat versionné, manifeste Community', async (t) => {
   // (« Failed to fetch »), aucun 426 possible ; le plugin sonde l'adresse en no-cors pour dire « mets à jour
   // DS-Studio » plutôt qu'« injoignable ». Vu le 2026-10-30 au premier essai réel dans Figma.
   assert.ok(ui.includes(`{ mode: 'no-cors' }`), 'ui.html doit sonder l’adresse en no-cors quand la requête ne part pas');
-  assert.ok(ui.includes('antérieure au contrat v${CONTRACT}'), 'ui.html doit expliquer l’atelier trop ancien pour le contrat');
+  assert.ok(ui.includes("tr(listening ? 'connect.tooOld' : 'connect.unreachable', { addr, contract: CONTRACT })"), 'ui.html doit expliquer l’atelier trop ancien pour le contrat');
   assert.ok(ui.includes('err instanceof TypeError ? await explainFetchFailure()'), 'seule une requête non partie déclenche la sonde');
   // Manifeste prêt pour la Community : origines locales déclarées avec leur raison, pas d'API privée ni de domaine de développement.
   const manifest = JSON.parse(await readFile(path.join(root, 'figma-plugin/manifest.json'), 'utf8'));
@@ -211,4 +212,38 @@ test('plugin Figma : contrat versionné, manifeste Community', async (t) => {
   assert.ok(manifest.networkAccess.reasoning.length > 40);
   assert.equal(manifest.documentAccess, 'dynamic-page');
   assert.equal(manifest.api, '1.0.0');
+});
+
+// Version anglaise (lot 6) : le plugin prend la langue de l'atelier dans
+// l'en-tête de réponse X-DS-Lang (exposé à CORS), refus compris ; aucun
+// en-tête de requête en plus, contrat inchangé.
+test('plugin Figma : langue de l’atelier donnée au plugin, erreurs dans cette langue', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ds-plugin-lang-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => setLang('fr'));
+  for (const f of ['design-system.tokens.json', 'project.config.json', 'components.json'])
+    await cp(path.join(root, 'projects/marmotte', f), path.join(dir, 'marmotte', f));
+  const registry = Registry.folder(dir, path.join(root, 'templates/blank/design-system.tokens.json'));
+  const code = await loadPluginCode(dir);
+  const app = await createStudioServer({ root, registry, pluginCode: code });
+  await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r));
+  t.after(() => app.close());
+  const base = `http://127.0.0.1:${(app.server.address() as { port: number }).port}/api/plugin/`;
+  const get = (contract = String(PLUGIN_CONTRACT)) =>
+    fetch(base + 'projects', { headers: { Origin: 'null', 'X-DS-Plugin': code, 'X-DS-Plugin-Contract': contract } });
+  setLang('fr');
+  const fr = await get();
+  assert.equal(fr.status, 200);
+  assert.equal(fr.headers.get('x-ds-lang'), 'fr');
+  assert.match(fr.headers.get('access-control-expose-headers') ?? '', /X-DS-Lang/);
+  setLang('en');
+  const en = await get();
+  assert.equal(en.headers.get('x-ds-lang'), 'en');
+  const refused = await get('1');
+  assert.equal(refused.status, 426);
+  assert.equal(refused.headers.get('x-ds-lang'), 'en');
+  assert.match((await refused.json()).error, /DS-Studio plugin too old .*Community/);
+  // Pré-requête CORS : en-têtes de requête inchangés (un atelier plus ancien les refuserait).
+  const pre = await fetch(base + 'projects', { method: 'OPTIONS', headers: { Origin: 'null' } });
+  assert.equal(pre.headers.get('access-control-allow-headers'), 'Content-Type, X-DS-Plugin, X-DS-Plugin-Contract');
 });

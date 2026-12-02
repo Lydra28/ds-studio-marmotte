@@ -6,7 +6,8 @@ export interface UpdateBuildInfo {
 }
 export interface UpdateConfig {
   enabled: boolean;
-  reason: string | null;
+  /** Code traduit à l'affichage (`updateReason` d'app/server/desktop.ts). */
+  reason: 'source' | 'noFeed' | 'macUnsigned' | null;
   url: string | null;
   channel: string;
 }

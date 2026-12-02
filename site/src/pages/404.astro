@@ -1,12 +1,6 @@
 ---
-import Base from '../layouts/Base.astro';
+// Corps commun aux deux langues : components/pages/NotFound.astro.
+import Page from '../components/pages/NotFound.astro';
 ---
 
-<Base title="Page introuvable" canonical={false}>
-  <h1>Page introuvable</h1>
-  <p class="muted">Cette adresse ne mène nulle part. Lenny a cherché partout.</p>
-  <div class="actions">
-    <a class="button primary" href="/">Accueil</a>
-    <a class="button" href="/telecharger/">Télécharger</a>
-  </div>
-</Base>
+<Page />

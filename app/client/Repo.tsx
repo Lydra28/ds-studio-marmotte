@@ -15,6 +15,7 @@ import {
   type RepoPlanSummary,
   type RepoResult,
 } from './api.js';
+import { locale, t, tn } from '../shared/i18n.js';
 
 // Panneau « Dépôt » (plan GitHub, G3) : dépôt GitHub lu sur le poste, tokens
 // repris, valeurs en dur rattachées à un token (plan gardé pour la PR de G5).
@@ -73,18 +74,19 @@ export default function RepoPanel({
   const attached = config.github?.source === 'repo' ? config.github : null;
 
   const read = (mode: 'create' | 'attach') => {
-    setPhase({ status: 'loading', what: `Lecture de ${config.github?.repo ?? 'du dépôt'}…` });
+    const repo = config.github?.repo;
+    setPhase({ status: 'loading', what: repo ? t('repo.loading.readRepo', { repo }) : t('repo.loading.readThis') });
     readProjectRepo(mode).then(
       (result) => setPhase({ status: 'done', result }),
       (e: Error) => setPhase({ status: 'error', message: e.message }),
     );
   };
   const openForm = async () => {
-    setPhase({ status: 'loading', what: 'Dépôts accessibles…' });
+    setPhase({ status: 'loading', what: t('repo.loading.repos') });
     try {
       const status = await getGithub();
-      if (!status.pro) return setPhase({ status: 'form', repos: null, reason: 'GitHub est réservé à DS-Studio Pro : passer Pro depuis la page Compte.' });
-      if (status.status !== 'connected') return setPhase({ status: 'form', repos: null, reason: 'Connecter GitHub dans Réglages → GitHub, puis revenir ici.' });
+      if (!status.pro) return setPhase({ status: 'form', repos: null, reason: t('repo.proOnly') });
+      if (status.status !== 'connected') return setPhase({ status: 'form', repos: null, reason: t('repo.connectFirst') });
       const { repos } = await githubAction('repos');
       setPhase({ status: 'form', repos: repos ?? [], reason: null });
     } catch (e) {
@@ -92,7 +94,7 @@ export default function RepoPanel({
     }
   };
   const askAgent = () => {
-    setPhase({ status: 'loading', what: 'Préparation des extraits (rien n’est envoyé)…' });
+    setPhase({ status: 'loading', what: t('repo.loading.agent') });
     previewRepoAgent().then(
       (preview) => setPhase({ status: 'consent', preview, sending: false }),
       (e: Error) => setPhase({ status: 'error', message: e.message }),
@@ -103,7 +105,7 @@ export default function RepoPanel({
     sendRepoAgent(preview.nonce).then(
       (r) => setPhase({ status: 'agent', ...r }),
       // Un aperçu ne sert qu'une fois : un nouvel essai repasse par le consentement.
-      (e: Error) => setPhase({ status: 'error', message: `${e.message} Pour réessayer, demander de nouveau à l’agent : nouvel aperçu, nouvelle confirmation.` }),
+      (e: Error) => setPhase({ status: 'error', message: t('repo.agentRetry', { message: e.message }) }),
     );
   };
   const backToPlan = () =>
@@ -126,17 +128,14 @@ export default function RepoPanel({
   }, []);
 
   return (
-    <section className="extract repo" aria-label="Dépôt GitHub">
+    <section className="extract repo" aria-label={t('repo.region')}>
       <div className="extract-head">
         <div>
-          <h2>{attached ? `Dépôt ${attached.repo}` : 'Rattacher un dépôt GitHub'}</h2>
-          <p className="hint">
-            Lecture faite sur cet ordinateur : l’archive de la branche est lue en mémoire, rien n’est exécuté ni envoyé ailleurs qu’à
-            GitHub. Rien n’est écrit dans le dépôt avant la pull request d’une version acceptée.
-          </p>
+          <h2>{attached ? t('repo.title.attached', { repo: attached.repo }) : t('repo.title.attach')}</h2>
+          <p className="hint">{t('repo.hint')}</p>
         </div>
-        <button onClick={onClose} aria-label="Fermer le dépôt">
-          Fermer
+        <button onClick={onClose} aria-label={t('repo.closeLabel')}>
+          {t('repo.close')}
         </button>
       </div>
       {phase.status === 'loading' && (
@@ -147,7 +146,7 @@ export default function RepoPanel({
       {phase.status === 'error' && (
         <div className="extract-error">
           <p role="alert">{phase.message}</p>
-          <button onClick={() => (attached ? read('attach') : void openForm())}>Réessayer</button>
+          <button onClick={() => (attached ? read('attach') : void openForm())}>{t('common.retry')}</button>
         </div>
       )}
       {phase.status === 'form' && (
@@ -156,7 +155,7 @@ export default function RepoPanel({
           reason={phase.reason}
           current={config.github?.repo ?? ''}
           onSubmit={(repo, base, subdir) => {
-            setPhase({ status: 'loading', what: `Lecture de ${repo}…` });
+            setPhase({ status: 'loading', what: t('repo.loading.readRepo', { repo }) });
             attachRepo(repo, base, subdir).then(
               (result) => {
                 onConfig(result.config);
@@ -172,7 +171,7 @@ export default function RepoPanel({
           {phase.plan ? (
             <>
               <p className="hint">
-                Dernière lecture le {new Date(phase.plan.date).toLocaleString('fr-FR')} : branche <code>{phase.plan.ref}</code>
+                {t('repo.plan.lastRead', { date: new Date(phase.plan.date).toLocaleString(locale()) })} <code>{phase.plan.ref}</code>
                 {phase.plan.commit && (
                   <>
                     , commit <code>{phase.plan.commit.slice(0, 7)}</code>
@@ -180,7 +179,7 @@ export default function RepoPanel({
                 )}
                 {phase.plan.subdir && (
                   <>
-                    , dossier <code>{phase.plan.subdir}/</code>
+                    {t('repo.folder')} <code>{phase.plan.subdir}/</code>
                   </>
                 )}
                 .
@@ -188,8 +187,8 @@ export default function RepoPanel({
               <Summary report={phase.plan.report} tokens={phase.plan.tokenCount} />
               {phase.plan.files.length > 0 && (
                 <details className="extract-changes">
-                  <summary>Fichiers avec des valeurs en dur ({phase.plan.files.length} au plus)</summary>
-                  <ul aria-label="Fichiers du dépôt">
+                  <summary>{t('repo.plan.files', { n: phase.plan.files.length })}</summary>
+                  <ul aria-label={t('repo.plan.filesLabel')}>
                     {phase.plan.files.map((f) => (
                       <li key={f.file}>
                         <code>{f.file}</code> · {f.count}
@@ -200,19 +199,18 @@ export default function RepoPanel({
               )}
             </>
           ) : (
-            <p className="hint">Dépôt rattaché, pas encore lu.</p>
+            <p className="hint">{t('repo.plan.notRead')}</p>
           )}
           <p className="hint">
-            Couleurs du dépôt écrites à plat (par exemple <code>--fond: #0B0B0C</code>) : DS-Studio peut proposer une palette de primitives et
-            garder vos noms comme tokens sémantiques qui y renvoient. Second brouillon, relu par diff ; la PR réécrit alors vos
-            variables.
+            {t('repo.plan.semantic.before')} <code>{t('repo.plan.semantic.example')}</code>
+            {t('repo.plan.semantic.after')}
           </p>
           <div className="form-actions">
-            <button onClick={() => void openForm()}>Changer de dépôt</button>
-            <button onClick={onSemantic}>Proposer une couche sémantique</button>
-            {(phase.plan?.report.hardcoded.unmapped ?? 0) > 0 && <button onClick={askAgent}>Demander à l’agent de nommer les tokens</button>}
+            <button onClick={() => void openForm()}>{t('repo.changeRepo')}</button>
+            <button onClick={onSemantic}>{t('repo.proposeSemantic')}</button>
+            {(phase.plan?.report.hardcoded.unmapped ?? 0) > 0 && <button onClick={askAgent}>{t('repo.askAgent')}</button>}
             <button className="primary" onClick={() => read('attach')}>
-              Relire le dépôt
+              {t('repo.reread')}
             </button>
           </div>
         </>
@@ -222,11 +220,9 @@ export default function RepoPanel({
         <Consent preview={phase.preview} sending={phase.sending} onSend={() => sendAgent(phase.preview)} onCancel={() => void backToPlan()} />
       )}
       {phase.status === 'agent' && (
-        <div className="repo-agent" aria-label="Proposition de l’agent">
+        <div className="repo-agent" aria-label={t('repo.agent.region')}>
           <p>{phase.reason}</p>
-          {phase.dropped > 0 && (
-            <p className="hint">{phase.dropped} changement(s) écarté(s) : seuls les ajouts de primitives aux valeurs envoyées sont gardés.</p>
-          )}
+          {phase.dropped > 0 && <p className="hint">{tn('repo.agent.dropped', phase.dropped)}</p>}
           {phase.changes.length > 0 ? (
             <>
               <ul className="repo-files">
@@ -234,15 +230,15 @@ export default function RepoPanel({
                   <li key={i}>{label(c)}</li>
                 ))}
               </ul>
-              <p className="hint">Après validation, « Relire le dépôt » rattache ces valeurs aux nouveaux tokens pour la PR.</p>
+              <p className="hint">{t('repo.agent.after')}</p>
             </>
           ) : (
-            <p className="hint">Aucun token proposé.</p>
+            <p className="hint">{t('repo.agent.none')}</p>
           )}
           <div className="form-actions">
-            <button onClick={() => void backToPlan()}>Retour</button>
-            <button className="primary" disabled={phase.changes.length === 0} onClick={() => onDraft(phase.changes, 'de l’agent (dépôt)')}>
-              Mettre en brouillon
+            <button onClick={() => void backToPlan()}>{t('repo.back')}</button>
+            <button className="primary" disabled={phase.changes.length === 0} onClick={() => onDraft(phase.changes, t('repo.draftFrom'))}>
+              {t('repo.toDraft')}
             </button>
           </div>
         </div>
@@ -267,9 +263,7 @@ function AttachForm({
   if (reason) return <p className="hint">{reason}</p>;
   if (!repos?.length)
     return (
-      <p className="hint">
-        Aucun dépôt accessible : ajouter un dépôt à DS-Studio depuis Réglages → GitHub (« Ajouter un dépôt »).
-      </p>
+      <p className="hint">{t('repo.form.none')}</p>
     );
   const chosen = repos.find((r) => r.fullName === repo);
   const submit = (e: FormEvent) => {
@@ -277,29 +271,29 @@ function AttachForm({
     if (chosen) onSubmit(chosen.fullName, chosen.defaultBranch, subdir.trim());
   };
   return (
-    <form className="repo-form" onSubmit={submit} aria-label="Rattacher un dépôt">
+    <form className="repo-form" onSubmit={submit} aria-label={t('repo.form.label')}>
       <label>
-        Dépôt
+        {t('repo.form.repo')}
         <select value={repo} onChange={(e) => setRepo(e.target.value)}>
           {repos.map((r) => (
             <option key={r.fullName} value={r.fullName}>
               {r.fullName}
-              {r.private ? ' (privé)' : ''}
+              {r.private ? t('repo.form.private') : ''}
             </option>
           ))}
         </select>
       </label>
       <label>
-        Sous-dossier (facultatif, monorepo)
+        {t('repo.form.subdir')}
         <input value={subdir} onChange={(e) => setSubdir(e.target.value)} placeholder="apps/web" />
       </label>
       <p className="hint">
-        Branche lue : <code>{chosen?.defaultBranch ?? 'main'}</code>. Les tokens du projet sont gardés : seuls ceux qui manquent
-        sont proposés, à valider par le diff.
+        {t('repo.form.branch')} <code>{chosen?.defaultBranch ?? 'main'}</code>
+        {t('repo.form.branchAfter')}
       </p>
       <div className="form-actions">
         <button type="submit" className="primary">
-          Lire le dépôt
+          {t('repo.form.submit')}
         </button>
       </div>
     </form>
@@ -312,30 +306,34 @@ function Summary({ report, tokens }: { report: RepoReport; tokens?: number }) {
   return (
     <>
       <dl className="repo-summary">
-        <dt>Fichiers lus</dt>
+        <dt>{t('repo.sum.files')}</dt>
         <dd>{report.files}</dd>
-        <dt>Lecture</dt>
-        <dd>{report.strategy === 'explicit' ? 'tokens déclarés dans le code' : 'valeurs en dur regroupées (dépôt peu structuré)'}</dd>
-        <dt>Tokens du dépôt</dt>
+        <dt>{t('repo.sum.reading')}</dt>
+        <dd>{report.strategy === 'explicit' ? t('repo.sum.explicit') : t('repo.sum.inventory')}</dd>
+        <dt>{t('repo.sum.tokens')}</dt>
         <dd>
-          {d.found} déclaré(s), {d.kept} repris{tokens !== undefined ? `, ${tokens} au plan` : ''} · {d.matched} déjà dans le
-          projet, {d.added} nouveau(x){d.removed ? `, ${d.removed} du gabarit retiré(s)` : ''}
+          {t('repo.sum.declared', {
+            found: d.found,
+            kept: d.kept,
+            plan: tokens !== undefined ? t('repo.sum.inPlan', { n: tokens }) : '',
+            matched: d.matched,
+            added: d.added,
+            removed: d.removed ? t('repo.sum.removedTemplate', { n: d.removed }) : '',
+          })}
         </dd>
-        <dt>Valeurs en dur</dt>
-        <dd>
-          {h.total} · {h.mapped} rattachée(s) à un token ({h.exact} exacte(s)), {h.unmapped} sans token proche
-        </dd>
+        <dt>{t('repo.sum.hard')}</dt>
+        <dd>{t('repo.sum.hardDetail', { total: h.total, mapped: h.mapped, exact: h.exact, unmapped: h.unmapped })}</dd>
         {report.classes > 0 && (
           <>
-            <dt>Classes Tailwind</dt>
-            <dd>{report.classes} (réécrites à la pull request)</dd>
+            <dt>{t('repo.sum.classes')}</dt>
+            <dd>{t('repo.sum.classesDetail', { n: report.classes })}</dd>
           </>
         )}
       </dl>
       {report.gaps.length > 0 && (
         <details className="extract-changes" open>
-          <summary>Plus grands écarts acceptés</summary>
-          <ul aria-label="Plus grands écarts">
+          <summary>{t('repo.gaps.title')}</summary>
+          <ul aria-label={t('repo.gaps.label')}>
             {report.gaps.map((g, i) => (
               <li key={i}>
                 <code>{g.value}</code> → <code>{g.token}</code> ({gap(/^#/.test(g.value) ? 'color' : 'px', g.gap)}) ·{' '}
@@ -349,8 +347,8 @@ function Summary({ report, tokens }: { report: RepoReport; tokens?: number }) {
       )}
       {report.unmapped.length > 0 && (
         <details className="extract-changes">
-          <summary>Valeurs sans token proche</summary>
-          <ul aria-label="Valeurs sans token">
+          <summary>{t('repo.unmapped.title')}</summary>
+          <ul aria-label={t('repo.unmapped.label')}>
             {report.unmapped.map((u) => (
               <li key={u.value}>
                 <code>{u.value}</code> × {u.count}
@@ -361,11 +359,13 @@ function Summary({ report, tokens }: { report: RepoReport; tokens?: number }) {
       )}
       {report.differing.length > 0 && (
         <details className="extract-changes">
-          <summary>{report.differing.length} token(s) avec une autre valeur dans le dépôt</summary>
-          <ul aria-label="Écarts entre le dépôt et le projet">
+          <summary>{tn('repo.differing.title', report.differing.length)}</summary>
+          <ul aria-label={t('repo.differing.label')}>
             {report.differing.map((x) => (
               <li key={x.key}>
-                <code>{x.key}</code> : projet <code>{x.project}</code>, dépôt <code>{x.repo}</code>
+                <code>{x.key}</code>
+                {t('repo.differing.project')} <code>{x.project}</code>
+                {t('repo.differing.repo')} <code>{x.repo}</code>
               </li>
             ))}
           </ul>
@@ -373,11 +373,13 @@ function Summary({ report, tokens }: { report: RepoReport; tokens?: number }) {
       )}
       {report.conflicts.length > 0 && (
         <details className="extract-changes">
-          <summary>{report.conflicts.length} variable(s) déclarée(s) avec plusieurs valeurs (celle du fichier principal gagne)</summary>
+          <summary>{tn('repo.conflicts.title', report.conflicts.length)}</summary>
           <ul>
             {report.conflicts.map((c) => (
               <li key={c.name}>
-                <code>{c.name}</code> : {c.values.join(' · ')}
+                <code>{c.name}</code>
+                {t('repo.colon')}
+                {c.values.join(' · ')}
               </li>
             ))}
           </ul>
@@ -385,15 +387,18 @@ function Summary({ report, tokens }: { report: RepoReport; tokens?: number }) {
       )}
       {(report.composite?.length ?? 0) > 0 && (
         <details className="extract-changes" open>
-          <summary>{report.composite!.length} dégradé(s) et ombre(s) gardé(s) dans le code (lecture seule)</summary>
-          <ul aria-label="Dégradés et ombres du dépôt">
+          <summary>{tn('repo.composite.title', report.composite!.length)}</summary>
+          <ul aria-label={t('repo.composite.label')}>
             {report.composite!.map((c) => (
               <li key={c.name}>
                 {c.kind === 'gradient' && !/url\(|var\(/i.test(c.value) && (
                   <span className="repo-swatch" style={{ background: c.value }} aria-hidden="true" />
                 )}
-                <code>{c.name}</code> : {c.kind === 'gradient' ? 'dégradé' : 'ombre'}, {c.bound}/{c.colors} couleur(s) liée(s) à un token
-                {c.colors > c.bound && ' (les autres restent en dur : transparence ou pas de token proche)'}
+                <code>{c.name}</code>
+                {t('repo.colon')}
+                {c.kind === 'gradient' ? t('repo.composite.gradient') : t('repo.composite.shadow')},{' '}
+                {tn('repo.composite.bound', c.colors, { bound: c.bound })}
+                {c.colors > c.bound && t('repo.composite.rest')}
               </li>
             ))}
           </ul>
@@ -401,11 +406,13 @@ function Summary({ report, tokens }: { report: RepoReport; tokens?: number }) {
       )}
       {report.rejected.length > 0 && (
         <details className="extract-changes">
-          <summary>{report.rejected.length} déclaration(s) non reprise(s)</summary>
+          <summary>{tn('repo.rejected.title', report.rejected.length)}</summary>
           <ul>
             {report.rejected.map((r) => (
               <li key={r.name}>
-                <code>{r.name}</code> : {r.reason}
+                <code>{r.name}</code>
+                {t('repo.colon')}
+                {r.reason}
               </li>
             ))}
           </ul>
@@ -423,22 +430,26 @@ function Summary({ report, tokens }: { report: RepoReport; tokens?: number }) {
 // Écran de consentement (G6) : ce qui part, d'où, par où ; confirmé à chaque fois.
 function Consent({ preview, sending, onSend, onCancel }: { preview: AgentPreview; sending: boolean; onSend: () => void; onCancel: () => void }) {
   return (
-    <div className="repo-consent" role="group" aria-label="Envoi à l’agent">
-      <h3>Envoyer ces extraits à l’agent ?</h3>
+    <div className="repo-consent" role="group" aria-label={t('repo.consent.label')}>
+      <h3>{t('repo.consent.title')}</h3>
       <p>
-        {preview.values.length} valeur(s) sans token, {preview.lines} ligne(s) de {preview.files.length} fichier(s) : la ligne et l’en-tête
-        de son bloc (sélecteur) seulement, jamais un fichier entier. Fichiers <code>.env</code>, configs et lignes qui ressemblent à un secret
-        écartés.
+        {t('repo.consent.body.before', {
+          values: tn('repo.consent.values', preview.values.length),
+          lines: tn('repo.consent.lines', preview.lines),
+          files: tn('repo.consent.files', preview.files.length),
+        })}{' '}
+        <code>.env</code>
+        {t('repo.consent.body.after')}
       </p>
       <ul className="repo-files">
         {preview.files.map((f) => (
           <li key={f.file}>
-            <code>{f.file}</code> · {f.lines} ligne(s)
+            <code>{f.file}</code> · {tn('repo.consent.lines', f.lines)}
           </li>
         ))}
       </ul>
       <details>
-        <summary>Voir exactement ce qui part</summary>
+        <summary>{t('repo.consent.show')}</summary>
         <ul className="repo-excerpts">
           {preview.excerpts.map((x) => (
             <li key={`${x.file}:${x.line}`}>
@@ -451,17 +462,13 @@ function Consent({ preview, sending, onSend, onCancel }: { preview: AgentPreview
           ))}
         </ul>
       </details>
-      <p className="hint">
-        Trajet : cet ordinateur → serveur DS-Studio (rien conservé, seuls la consommation et le coût sont comptés) → OpenRouter, routé vers
-        des fournisseurs sans conservation des données (ZDR) seulement → modèle. Débité de vos crédits comme Lenny ; si aucun fournisseur ZDR
-        n’est disponible pour le modèle, l’envoi échoue. La réponse arrive en brouillon, relue par diff.
-      </p>
+      <p className="hint">{t('repo.consent.route')}</p>
       <div className="form-actions">
         <button onClick={onCancel} disabled={sending}>
-          Annuler
+          {t('common.cancel')}
         </button>
         <button className="primary" onClick={onSend} disabled={sending}>
-          {sending ? 'Envoi…' : `Envoyer ces ${preview.lines} lignes à l’agent`}
+          {sending ? t('repo.consent.sending') : tn('repo.consent.send', preview.lines)}
         </button>
       </div>
     </div>
@@ -475,7 +482,7 @@ function Result({ result, draft, onDraft }: { result: RepoResult; draft: TokenSe
   return (
     <>
       <p className="hint">
-        Branche <code>{source.ref}</code>
+        {t('repo.result.branch')} <code>{source.ref}</code>
         {source.commit && (
           <>
             , commit <code>{source.commit.slice(0, 7)}</code>
@@ -483,16 +490,16 @@ function Result({ result, draft, onDraft }: { result: RepoResult; draft: TokenSe
         )}
         {source.subdir && (
           <>
-            , dossier <code>{source.subdir}/</code>
+            {t('repo.folder')} <code>{source.subdir}/</code>
           </>
         )}
         {source.tailwind ? ` · Tailwind ${source.tailwind}` : ''}
-        {source.truncated ? ' · dépôt trop grand, lecture partielle' : ''}.
+        {source.truncated ? t('repo.result.truncated') : ''}.
       </p>
       <Summary report={report} />
       <details className="extract-changes">
-        <summary>{changes.length} changement(s) proposé(s) sur le jeu du projet</summary>
-        <ul aria-label="Changements proposés">
+        <summary>{tn('repo.result.changes', changes.length)}</summary>
+        <ul aria-label={t('repo.result.changesLabel')}>
           {changes.map((c, i) => (
             <li key={i}>
               <code>{label(c)}</code>
@@ -502,7 +509,7 @@ function Result({ result, draft, onDraft }: { result: RepoResult; draft: TokenSe
       </details>
       {rejected.length > 0 && (
         <details className="extract-changes">
-          <summary>{rejected.length} proposition(s) écartée(s)</summary>
+          <summary>{tn('repo.result.rejected', rejected.length)}</summary>
           <ul>
             {rejected.map((r) => (
               <li key={r}>{r}</li>
@@ -511,11 +518,11 @@ function Result({ result, draft, onDraft }: { result: RepoResult; draft: TokenSe
         </details>
       )}
       {changes.length > 0 && pending.length === 0 && (
-        <p className="hint">Tout est déjà dans le brouillon : le relire puis le valider (« Voir le diff et valider »).</p>
+        <p className="hint">{t('repo.result.allInDraft')}</p>
       )}
       <div className="form-actions">
         <button className="primary" disabled={pending.length === 0} onClick={() => onDraft(pending)}>
-          {pending.length ? 'Mettre en brouillon' : 'Rien à reprendre'}
+          {pending.length ? t('repo.toDraft') : t('repo.result.nothing')}
         </button>
       </div>
     </>

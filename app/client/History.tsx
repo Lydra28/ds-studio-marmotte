@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { diff, setsByRevision, type Patch, type State } from '../shared/model.js';
 import type { VersionSummary } from './api.js';
 import { sourceLabel } from './Panels.js';
+import { locale, t, tn } from '../shared/i18n.js';
 
 // Historique (vue Versions, refondu le 2026-11-14 avec Romain, « comme
 // l'historique Figma ») : une seule liste, la plus récente en haut. Chaque
@@ -10,14 +11,16 @@ import { sourceLabel } from './Panels.js';
 // n'est écrasé sans accord). Révisions repliées dans leur version, avec
 // « Annuler cette révision ».
 
-const NOUNS: Record<string, [string, string]> = {
-  color: ['couleur', 'couleurs'],
-  dimension: ['taille', 'tailles'],
-  fontFamily: ['police', 'polices'],
-  fontWeight: ['graisse', 'graisses'],
-  number: ['nombre', 'nombres'],
-  component: ['fiche', 'fiches'],
-};
+// Clés de pluriel (« 1 couleur », « 3 couleurs »), lues à l'appel.
+const NOUNS = {
+  color: 'history.noun.color',
+  dimension: 'history.noun.dimension',
+  fontFamily: 'history.noun.fontFamily',
+  fontWeight: 'history.noun.fontWeight',
+  number: 'history.noun.number',
+  component: 'history.noun.component',
+} as const;
+type Noun = keyof typeof NOUNS;
 
 // « 3 couleurs, 1 taille » : changements comptés par type de token.
 export function changeSummary(patches: Patch[]) {
@@ -26,22 +29,22 @@ export function changeSummary(patches: Patch[]) {
     const type = p.kind === 'component' ? 'component' : (p.after ?? p.before)?.$type ?? 'number';
     counts.set(type, (counts.get(type) ?? 0) + 1);
   }
-  const parts = Object.keys(NOUNS)
-    .filter((t) => counts.has(t))
-    .map((t) => `${counts.get(t)} ${NOUNS[t][counts.get(t)! > 1 ? 1 : 0]}`);
-  return parts.join(', ') || 'Aucun changement';
+  const parts = (Object.keys(NOUNS) as Noun[]).filter((type) => counts.has(type)).map((type) => tn(NOUNS[type], counts.get(type)!));
+  return parts.join(', ') || t('history.none');
 }
 
 // Pourquoi « Revenir à cette version » est grisé, dit en clair sous le bouton
 // (null : le bouton est actif). Seule la version égale à l'état enregistré l'est.
 export function restoreBlocked(revision: number, saved: number, draft: boolean) {
   if (revision !== saved) return null;
-  return draft
-    ? 'Version enregistrée en cours : le brouillon se défait par « Abandonner ».'
-    : 'Version enregistrée en cours : rien à rétablir.';
+  return draft ? t('history.blocked.draft') : t('history.blocked.none');
 }
 
-const date = (iso: string) => new Date(iso).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
+// « 3 couleurs depuis v2 », « … depuis le départ » (pas de version d'avant).
+const since = (summary: string, version: number | undefined) =>
+  version === undefined ? t('history.sinceStart', { summary }) : t('history.sinceVersion', { summary, version });
+
+const date = (iso: string) => new Date(iso).toLocaleString(locale(), { dateStyle: 'long', timeStyle: 'short' });
 
 export default function History({
   state,
@@ -69,9 +72,7 @@ export default function History({
   const revisions = (list: State['history'], open = false) =>
     list.length > 0 && (
       <details className="hist__revisions" open={open}>
-        <summary>
-          {list.length} révision{list.length > 1 ? 's' : ''}
-        </summary>
+        <summary>{tn('history.revisions', list.length)}</summary>
         <ol reversed>
           {[...list].reverse().map((r) => (
             <li key={r.id}>
@@ -85,8 +86,8 @@ export default function History({
                   .join(', ')}
                 {r.patches.length > 4 && ` +${r.patches.length - 4}`}
               </span>
-              <button onClick={() => onUndo(r.id)} aria-label={`Annuler cette révision (r${r.revision})`}>
-                Annuler cette révision
+              <button onClick={() => onUndo(r.id)} aria-label={t('history.undoLabel', { revision: r.revision })}>
+                {t('history.undo')}
               </button>
             </li>
           ))}
@@ -95,17 +96,17 @@ export default function History({
     );
 
   return (
-    <div className="hist" role="region" aria-label="Historique">
+    <div className="hist" role="region" aria-label={t('history.region')}>
       <ol className="hist__list">
         {(pending.length > 0 || draft) && (
           <li className="hist__item hist__item--pending">
             <div className="hist__head">
-              <strong>Pas encore acceptées</strong>
-              {draft && <span className="hist__badge">brouillon en cours</span>}
+              <strong>{t('history.pending')}</strong>
+              {draft && <span className="hist__badge">{t('history.draftBadge')}</span>}
             </div>
             {pending.length > 0 && (
               <p className="hist__summary">
-                {changeSummary(diff(sets[last], state.set))} depuis {last ? `v${last}` : 'le départ'}
+                {since(changeSummary(diff(sets[last], state.set)), last || undefined)}
               </p>
             )}
             {revisions(pending, true)}
@@ -124,27 +125,26 @@ export default function History({
               <div className="hist__head">
                 <strong>v{v.revision}</strong>
                 <span>{date(v.acceptedAt)}</span>
-                {current && <span className="hist__badge">version actuelle</span>}
+                {current && <span className="hist__badge">{t('history.current')}</span>}
               </div>
               <button
                 className="hist__summary hist__summary--link"
-                title="Voir le détail des changements"
+                title={t('history.detailTitle')}
                 onClick={() => onDetail(v.revision, previous)}
               >
-                {changeSummary(diff(sets[previous ?? 0], sets[v.revision]))}
-                {previous !== undefined ? ` depuis v${previous}` : ' depuis le départ'}
+                {since(changeSummary(diff(sets[previous ?? 0], sets[v.revision])), previous)}
               </button>
               <div className="hist__actions">
-                <button onClick={() => onView(v.revision)} aria-label={`Voir v${v.revision}`}>
-                  Voir
+                <button onClick={() => onView(v.revision)} aria-label={t('history.viewLabel', { revision: v.revision })}>
+                  {t('history.view')}
                 </button>
                 <button
                   onClick={() => onRestore(v.revision)}
                   disabled={!!blocked}
-                  aria-label={`Revenir à cette version (v${v.revision})`}
+                  aria-label={t('history.restoreLabel', { revision: v.revision })}
                   aria-describedby={blocked ? why : undefined}
                 >
-                  Revenir à cette version
+                  {t('history.restore')}
                 </button>
               </div>
               {blocked && (
@@ -158,11 +158,11 @@ export default function History({
         })}
         <li className="hist__item hist__item--start">
           <div className="hist__head">
-            <strong>Départ du projet</strong>
+            <strong>{t('history.start')}</strong>
           </div>
           <div className="hist__actions">
-            <button onClick={() => onView(0)} aria-label="Voir le départ du projet">
-              Voir
+            <button onClick={() => onView(0)} aria-label={t('history.viewStart')}>
+              {t('history.view')}
             </button>
           </div>
         </li>

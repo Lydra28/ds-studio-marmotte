@@ -1,10 +1,11 @@
 import { StudioError } from './store.js';
 import { githubOff } from './hints.js';
+import { getLang, t, tn } from '../shared/i18n.js';
 import type { TokenSet } from '../shared/model.js';
 import { exportCss, exportJson } from '../shared/export.js';
 export { exportCss, exportJson, exportName } from '../shared/export.js';
 import type { Config } from '../shared/project.js';
-import { RETAKE_PATH, rewriteRepo, type Declared, type RewriteResult } from '../shared/repo-rewrite.js';
+import { retakePath, rewriteRepo, type Declared, type RewriteResult } from '../shared/repo-rewrite.js';
 import type { RepoPlan } from './repo-read.js';
 
 // Code du projet sur GitHub. Projet lu dans un dépôt (`source: 'repo'`, plan
@@ -42,7 +43,7 @@ function client(options: GithubOptions, repo: string) {
         signal: AbortSignal.timeout(30_000),
       });
     } catch {
-      throw new StudioError('GitHub injoignable : vérifier la connexion puis « Réessayer ».', 502);
+      throw new StudioError(t('server.github.unreachable'), 502);
     }
     const data = (await res.json().catch(() => ({}))) as Record<string, any>;
     return { status: res.status, data };
@@ -50,11 +51,11 @@ function client(options: GithubOptions, repo: string) {
   const fail = (what: string, r: { status: number; data: Record<string, any> }): never => {
     const hint =
       r.status === 401
-        ? 'jeton refusé ou expiré (reconnecter GitHub dans Réglages)'
+        ? t('server.github.tokenRefused')
         : r.status === 403 || r.status === 404
-          ? `DS-Studio n’a pas accès en écriture à ${repo} (Contents et Pull requests)`
+          ? t('server.github.noWriteAccess', { repo })
           : String(r.data.message ?? r.status);
-    throw new StudioError(`GitHub, ${what} : ${hint}.`, 502);
+    throw new StudioError(t('server.github.failed', { what, hint }), 502);
   };
   return { call, fail };
 }
@@ -92,7 +93,7 @@ export async function publishVersion(
   if (!options.token) throw new StudioError(githubOff(), 503);
   const { call, fail } = client(options, target.repo);
 
-  const header = `Généré par DS-Studio · ${version.project} v${version.revision} (${version.hash.slice(0, 8)}). Ne pas modifier à la main : changer le DS dans l’atelier.`;
+  const header = t('server.github.header', { project: version.project, revision: version.revision, hash: version.hash.slice(0, 8) });
   const files = [
     { path: `${target.dir}/ds-studio.tokens.css`, content: exportCss(version.set, target, header) },
     { path: `${target.dir}/ds-studio.tokens.json`, content: exportJson(version.set, target, header) },
@@ -100,7 +101,7 @@ export async function publishVersion(
   const read = async (path: string, ref: string) => {
     const r = await call('GET', `/contents/${path}?ref=${encodeURIComponent(ref)}`);
     if (r.status === 404) return null;
-    if (r.status !== 200) fail(`lecture de ${path}`, r);
+    if (r.status !== 200) fail(t('server.github.step.read', { path }), r);
     return { sha: r.data.sha as string, text: Buffer.from(String(r.data.content ?? ''), 'base64').toString('utf8') };
   };
   // Seule écriture dans un fichier du site : l'import du CSS généré, une fois.
@@ -115,58 +116,58 @@ export async function publishVersion(
 
   const branch = `ds-studio/v${version.revision}`;
   const base = await call('GET', `/git/ref/heads/${target.base}`);
-  if (base.status !== 200) fail(`branche ${target.base}`, base);
+  if (base.status !== 200) fail(t('server.github.step.branch', { branch: target.base }), base);
   const created = await call('POST', '/git/refs', { ref: `refs/heads/${branch}`, sha: base.data.object.sha });
-  if (created.status !== 201 && created.status !== 422) fail(`création de ${branch}`, created);
+  if (created.status !== 201 && created.status !== 422) fail(t('server.github.step.create', { branch }), created);
   for (const f of files) {
     const current = created.status === 201 ? onBase[files.indexOf(f)] : await read(f.path, branch);
     if (current?.text === f.content) continue;
     const put = await call('PUT', `/contents/${f.path}`, {
-      message: `DS-Studio : ${version.project} v${version.revision} (${f.path.split('/').pop()})`,
+      message: t('server.github.commitFile', { project: version.project, revision: version.revision, file: f.path.split('/').pop() ?? '' }),
       content: Buffer.from(f.content).toString('base64'),
       branch,
       ...(current ? { sha: current.sha } : {}),
     });
-    if (put.status !== 200 && put.status !== 201) fail(`écriture de ${f.path}`, put);
+    if (put.status !== 200 && put.status !== 201) fail(t('server.github.step.write', { path: f.path }), put);
   }
   if (entry && importState === 'added') {
     const current = created.status === 201 ? entryOnBase : await read(entry.file, branch);
     const text = current && addImport(current.text, target);
     if (current && text !== 'present' && text !== 'missing') {
       const put = await call('PUT', `/contents/${entry.file}`, {
-        message: `DS-Studio : import de ds-studio.tokens.css dans ${entry.file.split('/').pop()}`,
+        message: t('server.github.commitImport', { file: entry.file.split('/').pop() ?? '' }),
         content: Buffer.from(text!).toString('base64'),
         branch,
         sha: current.sha,
       });
-      if (put.status !== 200 && put.status !== 201) fail(`écriture de ${entry.file}`, put);
+      if (put.status !== 200 && put.status !== 201) fail(t('server.github.step.write', { path: entry.file }), put);
     }
   }
   const importNote =
     !entry
-      ? 'Ils ne sont pas encore importés par le code : à brancher une fois, à la main, après relecture (ordre des feuilles de style, valeurs propres au site).'
+      ? t('server.github.import.none')
       : importState === 'present'
-        ? `Déjà importés par \`${entry.file}\` : la preview montre les changements.`
+        ? t('server.github.import.present', { file: code(entry.file) })
         : importState === 'added'
-          ? `Cette PR ajoute aussi, une seule fois, \`${importLine(target)}\` dans \`${entry.file}\`, juste après \`${entry.after}\` : les valeurs générées remplacent celles du site. Les variables propres au site restent dans leurs fichiers.`
-          : `Repère \`${entry.after}\` introuvable dans \`${entry.file}\` : rien n’y a été modifié. Ligne à ajouter à la main : \`${importLine(target)}\`.`;
+          ? t('server.github.import.added', { line: code(importLine(target)), file: code(entry.file), after: code(entry.after) })
+          : t('server.github.import.missing', { after: code(entry.after), file: code(entry.file), line: code(importLine(target)) });
   const owner = target.repo.split('/')[0];
   const open = await call('GET', `/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`);
   if (open.status === 200 && Array.isArray(open.data) && open.data[0])
     return { status: 'updated' as const, branch, url: String(open.data[0].html_url) };
   const pr = await call('POST', '/pulls', {
-    title: `DS-Studio : ${version.project} v${version.revision}`,
+    title: t('server.github.title', { project: version.project, revision: version.revision }),
     head: branch,
     base: target.base,
     body: [
-      `Version **v${version.revision}** acceptée dans DS-Studio (empreinte \`${version.hash.slice(0, 8)}\`).`,
+      t('server.github.pr.accepted', { revision: version.revision, hash: code(version.hash.slice(0, 8)) }),
       '',
-      `Fichiers générés dans \`${target.dir}/\` : \`ds-studio.tokens.css\` (variables CSS, mode mobile sous \`${target.mobileQuery}\`) et \`ds-studio.tokens.json\`.`,
+      t('server.github.pr.files', { dir: code(`${target.dir}/`), query: code(target.mobileQuery) }),
       '',
       importNote,
     ].join('\n'),
   });
-  if (pr.status !== 201) fail('ouverture de la pull request', pr);
+  if (pr.status !== 201) fail(t('server.github.step.openPr'), pr);
   return { status: 'opened' as const, branch, url: String(pr.data.html_url) };
 }
 
@@ -186,51 +187,60 @@ export interface RepoPrSummary {
 }
 
 /** Chemin à suivre dans l'interface pour reprendre les tokens du dépôt (libellés réels). */
-const where = (d: Declared) => `${d.file} ligne ${d.line}`;
+const where = (d: Declared) => t('server.github.where', { file: d.file, line: d.line });
 
 const list = <T,>(items: T[], line: (x: T) => string, max = 40) => [
   ...items.slice(0, max).map((x) => `- ${line(x)}`),
-  ...(items.length > max ? [`- … et ${items.length - max} autre(s)`] : []),
+  ...(items.length > max ? [`- ${tn('server.github.more', items.length - max)}`] : []),
 ];
 const gapText = (g: RewriteResult['gaps'][number]) =>
-  g.kind === 'color' ? `ΔE ${String(Math.round(g.gap * 1000) / 10).replace('.', ',')}` : g.kind === 'length' ? `${g.gap} px` : 'police';
+  g.kind === 'color'
+    ? `ΔE ${getLang() === 'fr' ? String(Math.round(g.gap * 1000) / 10).replace('.', ',') : String(Math.round(g.gap * 1000) / 10)}`
+    : g.kind === 'length'
+      ? `${g.gap} px`
+      : t('server.github.gapFont');
 const code = (s: string) => `\`${s}\``;
 
 export function repoPrBody(r: RewriteResult, version: { revision: number; hash: string }, plan: Pick<RepoPlan, 'commit' | 'date' | 'ref'>) {
+  const sep = () => t('server.github.repo.sep');
   const names = (xs: string[], max = 30) => xs.slice(0, max).map(code).join(', ') + (xs.length > max ? '…' : '');
   const body = [
-    `Version **v${version.revision}** acceptée dans DS-Studio (empreinte ${code(version.hash.slice(0, 8))}), d’après la lecture de ${code(plan.ref)}${plan.commit ? ` au commit ${code(plan.commit.slice(0, 7))}` : ''} du ${plan.date.slice(0, 10)}.`,
+    t('server.github.repo.accepted', {
+      revision: version.revision,
+      hash: code(version.hash.slice(0, 8)),
+      ref: code(plan.ref),
+      commit: plan.commit ? t('server.github.repo.atCommit', { sha: code(plan.commit.slice(0, 7)) }) : '',
+      date: plan.date.slice(0, 10),
+    }),
     '',
-    'Cette PR remplace des valeurs écrites en dur par les variables du design system et aligne les variables sur la version acceptée. Rien n’est exécuté ; seuls les fichiers listés changent.',
+    t('server.github.repo.intro'),
     '',
     '### Tokens',
-    `- ${r.changed.length} variable(s) à la nouvelle valeur${r.changed.length ? ' : ' + names(r.changed) : ''}`,
-    `- ${r.added.length} variable(s) ajoutée(s)${r.added.length ? ` dans ${code(r.added[0].file)}` : ''}`,
-    `- ${r.removed.length} déclaration(s) retirée(s), sans usage${r.removed.length ? ' : ' + names(r.removed) : ''}`,
+    `- ${tn('server.github.repo.changed', r.changed.length)}${r.changed.length ? sep() + names(r.changed) : ''}`,
+    `- ${tn('server.github.repo.added', r.added.length)}${r.added.length ? t('server.github.repo.addedIn', { file: code(r.added[0].file) }) : ''}`,
+    `- ${tn('server.github.repo.removed', r.removed.length)}${r.removed.length ? sep() + names(r.removed) : ''}`,
     ...(r.untaken.length
       ? [
-          `- ${r.untaken.length} variable(s) du dépôt jamais reprise(s) dans l’atelier, laissée(s) telle(s) quelle(s) : ${names(r.untaken.map((u) => u.code))}. Pour les reprendre : ${RETAKE_PATH}.`,
+          `- ${tn('server.github.repo.untaken', r.untaken.length, { names: names(r.untaken.map((u) => u.code)), path: retakePath() })}`,
         ]
       : []),
     '',
-    `### Fichiers modifiés (${r.files.length})`,
-    ...list(r.files, (f) => `${code(f.path)} : ${f.edits} modification(s)`),
+    t('server.github.repo.filesHeading', { n: r.files.length }),
+    ...list(r.files, (f) => tn('server.github.repo.fileEdits', f.edits, { file: code(f.path) })),
     '',
-    `### Valeurs en dur remplacées (${r.written})`,
-    r.gaps.length
-      ? `Dont ${r.gaps.length} par un token proche, pas identique (écart de rendu à vérifier) :`
-      : 'Toutes par un token de même valeur : aucun écart de rendu attendu.',
+    t('server.github.repo.writtenHeading', { n: r.written }),
+    r.gaps.length ? tn('server.github.repo.gaps', r.gaps.length) : t('server.github.repo.noGaps'),
     ...list(
       [...r.gaps].sort((a, b) => b.gap - a.gap),
       (g) => `${code(`${g.file}:${g.line}`)} ${code(g.value)} → ${code(g.code)} (${gapText(g)})`,
     ),
     '',
-    `### Non écrit (${r.skipped.length + r.unmapped})`,
-    `- ${r.unmapped} valeur(s) en dur sans token assez proche, laissée(s) telle(s) quelle(s) (liste dans le panneau Dépôt de l’atelier).`,
-    ...list(r.skipped, (x) => `${code(`${x.file}:${x.line}`)} ${code(x.value)} : ${x.reason}`),
+    t('server.github.repo.skippedHeading', { n: r.skipped.length + r.unmapped }),
+    `- ${tn('server.github.repo.unmapped', r.unmapped)}`,
+    ...list(r.skipped, (x) => t('server.github.repo.skipped', { where: code(`${x.file}:${x.line}`), value: code(x.value), reason: x.reason })),
     ...(r.notes.length ? ['', '### Notes', ...r.notes.map((n) => `- ${n}`)] : []),
   ].join('\n');
-  return body.length > 60_000 ? body.slice(0, 60_000) + '\n\n… (corps tronqué)' : body;
+  return body.length > 60_000 ? body.slice(0, 60_000) + '\n\n' + t('server.github.repo.truncated') : body;
 }
 
 /**
@@ -251,10 +261,10 @@ export async function publishRepoVersion(
   // PR mergée depuis la lecture : le code a changé sous le plan, relecture d'abord.
   const closed = await call('GET', `/pulls?state=closed&head=${encodeURIComponent(head)}&per_page=20`);
   if (closed.status === 200 && Array.isArray(closed.data) && closed.data.some((p) => p.merged_at && String(p.merged_at) > plan.date))
-    throw new StudioError('La PR DS-Studio a été mergée depuis la dernière lecture du dépôt : le relire (bouton GitHub, « Relire le dépôt ») avant de publier.', 409);
+    throw new StudioError(t('server.github.mergedSince'), 409);
 
   const base = await call('GET', `/git/ref/heads/${target.base}`);
-  if (base.status !== 200) fail(`branche ${target.base}`, base);
+  if (base.status !== 200) fail(t('server.github.step.branch', { branch: target.base }), base);
   const sha = String(base.data.object.sha);
   const files = await readBase(sha);
   const result = rewriteRepo({
@@ -269,12 +279,11 @@ export async function publishRepoVersion(
   if (result.blocked.length) {
     const b = result.blocked;
     const shown = b.slice(0, 10);
+    const sep = t('server.github.blocked.sep');
+    const items = shown.map((x) => tn('server.github.blocked.item', x.uses ?? 0, { code: x.code, key: x.key, where: where(x) })).join(sep);
     throw new StudioError(
-      `Publication refusée : ${b.length} token(s) retiré(s) dans l’atelier mais encore utilisé(s) dans le code : ${shown
-        .map((x) => `${x.code} (token ${x.key} de l’atelier, déclaré dans ${where(x)}, ${x.uses} usage(s))`)
-        .join(' ; ')}${b.length > shown.length ? ' ; …' : ''}. ` +
-        `Soit remettre ${b.length > 1 ? 'ces tokens' : 'ce token'} dans le design system sous le même nom (${shown.map((x) => x.key).join(', ')}) puis accepter une nouvelle version ; ` +
-        `soit remplacer ${b.length > 1 ? 'leurs' : 'ses'} usages var(…) dans le code, relire le dépôt (« GitHub » → « Relire le dépôt ») puis « Réessayer ».`,
+      `${tn('server.github.blocked.head', b.length, { list: items + (b.length > shown.length ? `${sep}…` : '') })} ` +
+        tn('server.github.blocked.fix', b.length, { keys: shown.map((x) => x.key).join(', ') }),
       409,
     );
   }
@@ -296,9 +305,9 @@ export async function publishRepoVersion(
     base_tree: commit.data.tree.sha,
     tree: result.files.map((f) => ({ path: f.path, mode: '100644', type: 'blob', content: f.text })),
   });
-  if (tree.status !== 201) fail('écriture des fichiers', tree);
+  if (tree.status !== 201) fail(t('server.github.step.writeFiles'), tree);
   const made = await call('POST', '/git/commits', {
-    message: `DS-Studio : ${version.project} v${version.revision}`,
+    message: t('server.github.title', { project: version.project, revision: version.revision }),
     tree: tree.data.sha,
     parents: [sha],
   });
@@ -310,18 +319,18 @@ export async function publishRepoVersion(
     existing.status === 200
       ? await call('PATCH', `/git/refs/heads/${REPO_BRANCH}`, { sha: made.data.sha, force: true })
       : await call('POST', '/git/refs', { ref: `refs/heads/${REPO_BRANCH}`, sha: made.data.sha });
-  if (moved.status !== 200 && moved.status !== 201) fail(`branche ${REPO_BRANCH}`, moved);
+  if (moved.status !== 200 && moved.status !== 201) fail(t('server.github.step.branch', { branch: REPO_BRANCH }), moved);
 
-  const title = `DS-Studio : ${version.project} v${version.revision}`;
+  const title = t('server.github.title', { project: version.project, revision: version.revision });
   const body = repoPrBody(result, version, plan);
   const open = await call('GET', `/pulls?state=open&head=${encodeURIComponent(head)}`);
   const current = open.status === 200 && Array.isArray(open.data) ? open.data[0] : null;
   if (current) {
     const updated = await call('PATCH', `/pulls/${current.number}`, { title, body });
-    if (updated.status !== 200) fail('mise à jour de la pull request', updated);
+    if (updated.status !== 200) fail(t('server.github.step.updatePr'), updated);
     return { status: 'updated' as const, branch: REPO_BRANCH, url: String(current.html_url), summary };
   }
   const pr = await call('POST', '/pulls', { title, head: REPO_BRANCH, base: target.base, body });
-  if (pr.status !== 201) fail('ouverture de la pull request', pr);
+  if (pr.status !== 201) fail(t('server.github.step.openPr'), pr);
   return { status: 'opened' as const, branch: REPO_BRANCH, url: String(pr.data.html_url), summary };
 }

@@ -1,4 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import routes from '../../i18n/routes.json' with { type: 'json' };
+import { expectNoFrench } from '../e2e/french.js';
 
 // Site vitrine (lot 7), servi par tests/site/server.mjs : catalogue de
 // fixture (tests/site/catalog.json), API factice simulée ici, aucun réseau.
@@ -425,4 +427,190 @@ test('navigation mobile : bouton Menu, ouverture, fermeture par Échap', async (
   await expect(menu).toBeHidden();
   await expect(link).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+// --- Version anglaise (lot 4) -----------------------------------------------
+// Pages françaises à la racine, anglaises sous /en/ (i18n/routes.json, seule
+// source de la correspondance).
+const EN_PAGES = Object.values(routes);
+
+test('anglais : chaque page française a sa page anglaise, lang="en", sans français visible', async ({ page, request }) => {
+  const errors = await offline(page);
+  await page.route(`${API}/**`, (r) => json(r, 401, { error: 'Sign-in required.' }));
+  expect(Object.keys(routes).sort()).toEqual([...PAGES].sort());
+  const links = new Set<string>();
+  for (const path of [...EN_PAGES, '/en/inconnue/']) {
+    const res = await page.goto(path);
+    expect(res?.status(), path).toBe(path === '/en/inconnue/' ? 404 : 200);
+    await expect(page.locator('html'), path).toHaveAttribute('lang', 'en');
+    await expect(page.locator('h1'), path).toHaveCount(1);
+    await expect(page.locator('img:not([alt])'), path).toHaveCount(0);
+    await expect(page.getByRole('note').filter({ hasText: 'test mode' })).toBeVisible();
+    // Pages légales : seul français permis, marqué lang="fr" (lien vers la version qui fait foi, nom officiel du médiateur).
+    await page.locator('main [lang="fr"]').evaluateAll((els) => els.forEach((e) => e.remove()));
+    await expectNoFrench(page.locator('body'));
+    // Liens internes : restent en anglais, sauf ceux marqués lang="fr"
+    // (sélecteur de langue, version française des pages légales).
+    const hrefs = await page.locator('a[href^="/"]:not([lang="fr"])').evaluateAll((as) => as.map((a) => a.getAttribute('href')!));
+    for (const href of hrefs) {
+      expect(href, `${path} → ${href}`).toMatch(/^\/en\//);
+      links.add(href.split('#')[0]);
+    }
+  }
+  for (const href of links) expect((await request.get(href)).status(), href).toBe(200);
+  expect(errors.filter((e) => !e.includes('401') && !e.includes('404'))).toEqual([]);
+});
+
+test('anglais : pages légales traduites (lot 5), sans noindex, canonical présent, la version française fait foi', async ({ page }) => {
+  await offline(page);
+  for (const [fr, en] of [
+    ['/cgv/', '/en/terms/'],
+    ['/confidentialite/', '/en/privacy/'],
+    ['/mentions-legales/', '/en/legal-notice/'],
+  ]) {
+    await page.goto(en);
+    await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp(`${en}$`));
+    const clause = page.locator('.legal-lang');
+    await expect(clause).toContainText('This English version is provided for convenience. The French version (');
+    await expect(clause).toContainText(') is the legally binding one; in case of discrepancy, it prevails.');
+    await expect(clause.locator('a[lang="fr"]')).toHaveAttribute('href', fr);
+    // Même nombre de sections que la page qui fait foi.
+    const sections = await page.locator('main h2').count();
+    await page.goto(fr);
+    await expect(page.locator('main h2')).toHaveCount(sections);
+  }
+  // Prix du catalogue lus au build, comme la page française.
+  await page.goto('/en/terms/');
+  await expect(page.locator('main')).toContainText('Pro: €9.99 per month, including €11 of usage per period. Top-ups: €5, €10, €20.');
+});
+
+test('anglais : sélecteur de langue aller-retour, plan du site sans page anglaise', async ({ page, request }) => {
+  const errors = await offline(page);
+  await page.goto('/prix/');
+  await page.getByRole('navigation', { name: 'Langue' }).getByRole('link', { name: 'English' }).click();
+  await expect(page).toHaveURL(`${SITE}/en/pricing/`);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('.plan', { has: page.getByRole('heading', { name: 'Pro' }) })).toContainText('€9.99 / month');
+  await page.getByRole('navigation', { name: 'Language' }).getByRole('link', { name: 'Français' }).click();
+  await expect(page).toHaveURL(`${SITE}/prix/`);
+  // Page sans équivalent (404) : l'autre langue mène à son accueil.
+  await page.goto('/en/inconnue/');
+  await expect(page.getByRole('navigation', { name: 'Language' }).getByRole('link', { name: 'Français' })).toHaveAttribute('href', '/');
+  // Référencement des pages anglaises : session SEO, rien par accident.
+  expect(await (await request.get('/sitemap.xml')).text()).not.toContain('/en/');
+  await expect(page.locator('link[hreflang]')).toHaveCount(0);
+  expect(errors.filter((e) => !e.includes('404'))).toEqual([]);
+});
+
+test.describe('bandeau « This page is in French », navigateur en anglais', () => {
+  test.use({ locale: 'en-US' });
+  test('montré sur une page française, absent sur /en/, fermé il ne revient pas', async ({ page }) => {
+    const errors = await offline(page);
+    await page.goto('/telecharger/');
+    const banner = page.getByRole('complementary', { name: 'Page language' });
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText('This page is in French.');
+    await expect(banner.getByRole('link', { name: 'View in English' })).toHaveAttribute('href', '/en/download/');
+    expect(page.url()).toBe(`${SITE}/telecharger/`); // jamais de redirection
+    // Requête et ancre gardées (code de liaison de l'app), bandeau et sélecteur.
+    await page.goto('/compte/app/?code=ABCD-EFGH');
+    await expect(banner.getByRole('link', { name: 'View in English' })).toHaveAttribute('href', `${SITE}/en/account/app/?code=ABCD-EFGH`);
+    await expect(page.locator('.lang-switch a[lang="en"]')).toHaveAttribute('href', `${SITE}/en/account/app/?code=ABCD-EFGH`);
+    // Pages légales : bandeau vers leur version anglaise (lot 5).
+    await page.goto('/cgv/');
+    await expect(banner.getByRole('link', { name: 'View in English' })).toHaveAttribute('href', '/en/terms/');
+    await page.goto('/en/download/');
+    await expect(page.locator('[data-lang-banner]')).toHaveCount(0);
+    await page.goto('/');
+    await expect(banner).toBeVisible();
+    await banner.getByRole('button', { name: 'Close' }).click();
+    await expect(banner).toBeHidden();
+    await page.waitForFunction(() => localStorage.getItem('ds-lang-banner') === 'closed');
+    await page.reload();
+    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.locator('[data-lang-banner]')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('bandeau, navigateur sans script', () => {
+  test.use({ locale: 'en-US', javaScriptEnabled: false });
+  test('absent sans JavaScript', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('[data-lang-banner]')).toHaveAttribute('hidden', '');
+  });
+});
+
+test('bandeau absent pour un navigateur en français', async ({ page }) => {
+  await offline(page);
+  await page.goto('/');
+  await expect(page.locator('h1')).toBeVisible();
+  await expect(page.locator('[data-lang-banner]')).toBeHidden();
+});
+
+test('compte en anglais : X-DS-Lang sur chaque appel, OAuth avec lang=en, retours vers /en/', async ({ page }) => {
+  const errors = await offline(page);
+  let logged = false;
+  const langs: (string | undefined)[] = [];
+  await page.route(`${API}/**`, (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    langs.push(req.headers()['x-ds-lang']);
+    if (path === '/v1/me') return logged ? json(route, 200, ME) : json(route, 401, { error: 'Sign-in required.' });
+    if (path === '/v1/auth/login') {
+      logged = true;
+      return json(route, 200, { token: 'ignored', account: { email: ME.email } });
+    }
+    if (path === '/v1/billing/withdrawals') return json(route, 200, { days: 14, email: ME.email, purchases: [] });
+    return json(route, 404, { error: 'unknown' });
+  });
+
+  await page.goto('/en/account/?oauth=adresse');
+  await expect(page.getByRole('status')).toContainText('Email address not verified with this provider');
+  const login = page.locator('[data-pane="login"]');
+  await expect(login.getByRole('link', { name: 'Continue with Google' })).toHaveAttribute('href', `${API}/v1/auth/oauth/google/start?lang=en`);
+  await expect(login.getByRole('link', { name: 'Continue with GitHub' })).toHaveAttribute('href', `${API}/v1/auth/oauth/github/start?lang=en`);
+  const form = page.locator('form[data-form="login"]');
+  await form.getByLabel('Email address').fill(ME.email);
+  await form.getByLabel('Password').fill('mot-de-passe-essai');
+  await form.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.locator('[data-tier]')).toHaveText('Free');
+  await expect(page.locator('[data-credit]')).toHaveText('€0.01 (one free generation)');
+  await expect(page.getByRole('button', { name: 'Top up €10' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Upgrade to Pro (€9.99 / month)' })).toBeVisible();
+  await expectNoFrench(page.locator('main'));
+  expect(langs.length).toBeGreaterThan(2);
+  expect(langs.every((l) => l === 'en')).toBe(true);
+
+  // Liaison de l'app : connexion par mail sur /en/account/, retour sur /en/account/app/.
+  logged = false;
+  await page.goto('/en/account/app/?code=BCDF-GHJK');
+  await expect(page.getByRole('link', { name: 'Continue with Google' })).toHaveAttribute(
+    'href',
+    `${API}/v1/auth/oauth/google/start?lang=en&app=BCDF-GHJK`,
+  );
+  await page.getByRole('link', { name: 'Sign in with email' }).click();
+  await expect(page).toHaveURL(`${SITE}/en/account/?app=BCDF-GHJK`);
+  await form.getByLabel('Email address').fill(ME.email);
+  await form.getByLabel('Password').fill('mot-de-passe-essai');
+  await form.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(`${SITE}/en/account/app/?code=BCDF-GHJK`);
+  await expect(page.getByRole('button', { name: 'Connect the app' })).toBeVisible();
+  expect(langs.every((l) => l === 'en')).toBe(true);
+  expect(errors.filter((e) => !e.includes('401'))).toEqual([]);
+});
+
+test('confirmation en anglais : X-DS-Lang, message de l’API affiché tel quel', async ({ page }) => {
+  await offline(page);
+  let lang = '';
+  await page.route(`${API}/v1/auth/verify`, (route) => {
+    lang = route.request().headers()['x-ds-lang'] ?? '';
+    return json(route, 200, { ok: true, message: 'Email address confirmed.' });
+  });
+  await page.goto('/en/account/verify/?token=jeton-du-mail-123456');
+  await expect(page.getByRole('status')).toHaveText('Email address confirmed.');
+  expect(lang).toBe('en');
+  await page.goto('/en/account/verify/');
+  await expect(page.getByRole('status')).toContainText('Incomplete link');
 });

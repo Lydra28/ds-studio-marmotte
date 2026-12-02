@@ -1,0 +1,152 @@
+---
+// Accueil anglais (version anglaise, lot 4) : adaptation de pages/index.astro,
+// mêmes sections, mêmes fonctionnalités, rien de plus ; textes des composants
+// communs par le dictionnaire (i18n/en/site.json).
+import Base from '../../layouts/Base.astro';
+import HeroMotion from '../../components/HeroMotion.astro';
+import Playground from '../../components/Playground.astro';
+import PixelIcon from '../../components/PixelIcon.astro';
+import { DOWNLOADS, INSTALLERS, loadCatalog } from '../../lib/site';
+import { eur, pathFor, t } from '../../lib/i18n';
+
+const c = await loadCatalog();
+const euros = (cents: number) => eur('en', cents);
+const design = [
+  { title: 'The board', text: 'Primitives, semantic tokens and typography per mode, with a preview that follows every draft.' },
+  { title: 'The rules', text: 'Multiples of 4, contrast, text size, naming: issues are flagged and fixed in one click.' },
+  { title: 'Figma', text: 'The plugin writes the accepted version into Figma variables and sends components back to the app.' },
+  { title: 'Lenny and the Moodboard', text: 'Lenny suggests drafts; the Moodboard generates art directions from your inspiration.' },
+];
+const code = [
+  { title: 'Start from what exists', text: 'Start from a public website, or a GitHub repo with Pro: DS-Studio picks up colors, fonts and sizes, and suggests a first token set.' },
+  { title: 'Diff and versions', text: 'Nothing is written without approval: every change goes through a diff, and Compare shows before and after.' },
+  { title: 'Export', text: 'CSS, Tailwind v4 or JSON, to copy or download.' },
+  { title: 'Pull request', text: 'With Pro, the accepted version goes out as a pull request on the repo: hard-coded values become tokens.' },
+];
+---
+
+<Base title="DS-Studio">
+  <div class="hero">
+    <div>
+      <h1>The design system,<br />from Figma to code.</h1>
+      <p class="lead">
+        Designers and developers share the same tokens: edited in DS-Studio, compared, then sent to Figma and to the code.
+      </p>
+      <div class="actions">
+        <a class="button primary" href={pathFor('en', '/telecharger/')}>{t('en', 'site.foot.downloadApp')}</a>
+        <a class="button" href={pathFor('en', '/prix/')}>{t('en', 'site.common.seePrices')}</a>
+      </div>
+    </div>
+    <HeroMotion />
+  </div>
+
+  <Playground />
+
+  <section class="roles" aria-labelledby="metiers">
+    <h2 id="metiers">One app, two roles.</h2>
+    <p class="roles-lead">
+      The designer tunes the tokens, the developer gets them in the code. In between: a single source, and a diff for every
+      change.
+    </p>
+    <div class="roles-cols">
+      <div>
+        <div class="roles-head">
+          <PixelIcon name="design" scale={3} />
+          <h3>Design side</h3>
+        </div>
+        <dl class="roles-list">
+          {
+            design.map((f) => (
+              <div>
+                <dt>{f.title}</dt>
+                <dd>{f.text}</dd>
+              </div>
+            ))
+          }
+        </dl>
+      </div>
+      <div>
+        <div class="roles-head">
+          <PixelIcon name="code" scale={3} />
+          <h3>Code side</h3>
+        </div>
+        <dl class="roles-list">
+          {
+            code.map((f) => (
+              <div>
+                <dt>{f.title}</dt>
+                <dd>{f.text}</dd>
+              </div>
+            ))
+          }
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="get" aria-labelledby="telecharger">
+    <h2 id="telecharger">Download DS-Studio</h2>
+    <p class="muted">Free, installed on your computer. Automatic updates on Windows and Linux.</p>
+    <div class="get-os">
+      {
+        INSTALLERS.map((i) => (
+          <a class="button get-button" href={`${DOWNLOADS}/${i.file}`} download aria-label={t('en', 'site.download.for', { os: i.os })}>
+            <PixelIcon name={i.icon} />
+            <span>{i.os}</span>
+          </a>
+        ))
+      }
+    </div>
+    <p class="get-note">
+      macOS: Macs with Apple silicon only. First launch of an app that isn’t signed yet:
+      <a href={pathFor('en', '/telecharger/')}>the steps for each system</a>.
+    </p>
+  </section>
+
+  <section class="pro" aria-labelledby="abonnement">
+    <div>
+      <h2 id="abonnement">{t('en', 'site.common.upgrade')}</h2>
+      <p class="muted">
+        {euros(c.pro.includedCents)} of assistant and Moodboard usage included every month, plus GitHub and its pull requests.
+        No commitment.
+      </p>
+    </div>
+    <div class="pro-cta">
+      <p class="pro-price">{euros(c.pro.amountCents)} <span>{t('en', 'site.common.perMonth')}</span></p>
+      <a class="button primary" href={pathFor('en', '/compte/')}>{t('en', 'site.common.upgrade')}</a>
+    </div>
+  </section>
+
+  <section class="local" aria-labelledby="poste">
+    <div class="local-head">
+      <h2 id="poste">Projects stay on your computer.</h2>
+      <p class="muted">DS-Studio works locally. Its server only keeps what the account and billing need.</p>
+    </div>
+    <div class="local-cols">
+      <div class="local-col local-col--here">
+        <span class="local-icon"><PixelIcon name="poste" scale={3} /></span>
+        <h3>On your computer</h3>
+        <ul>
+          <li>Projects, tokens and versions</li>
+          <li>Conversations with the assistant</li>
+          <li>Moodboard screenshots</li>
+        </ul>
+      </div>
+      <div class="local-col">
+        <span class="local-icon"><PixelIcon name="serveur" scale={3} /></span>
+        <h3>On the DS-Studio server</h3>
+        <ul>
+          <li>Account and subscription</li>
+          <li>Credit balance</li>
+          <li>Cost of generations</li>
+        </ul>
+      </div>
+    </div>
+    <p class="local-note">
+      Requests to the assistant and the Moodboard, and, once confirmed, code excerpts or a Figma selection, go through the
+      server to reach the AI model, without being kept there. Details in the <a href={pathFor('en', '/confidentialite/')}
+        >Privacy Policy</a
+      >.
+    </p>
+  </section>
+</Base>

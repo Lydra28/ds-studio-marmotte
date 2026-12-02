@@ -2,6 +2,9 @@
 import Base from '../layouts/Base.astro';
 import PixelIcon from '../components/PixelIcon.astro';
 import { DOWNLOADS, INSTALLERS } from '../lib/site';
+import { t, type SiteKey } from '../lib/i18n';
+
+const text = (icon: string, part: 'detail' | 'note') => t('fr', `site.installer.${icon}.${part}` as SiteKey);
 
 // Lot 5 du site : un système par colonne (filets, logo pixel), puis les
 // étapes après l'installation.
@@ -20,12 +23,12 @@ import { DOWNLOADS, INSTALLERS } from '../lib/site';
             <PixelIcon name={i.icon} scale={3} />
           </span>
           <h2 id={`os-${i.icon}`}>{i.os}</h2>
-          <p class="muted">{i.detail}</p>
+          <p class="muted">{text(i.icon, 'detail')}</p>
           <a class="button primary" href={`${DOWNLOADS}/${i.file}`} download>
             Télécharger pour {i.os}
           </a>
           <h3>Premier lancement</h3>
-          <p class="os-note">{i.note}</p>
+          <p class="os-note">{text(i.icon, 'note')}</p>
           {'command' in i && <pre class="os-cmd"><code>{i.command}</code></pre>}
         </section>
       ))

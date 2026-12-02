@@ -3,6 +3,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { atomicWrite, readPrivate } from './files.js';
 import { StudioError } from './store.js';
+import { t } from '../shared/i18n.js';
 
 // Connexion GitHub (plan GitHub, étape G1, 2026-11-06) : GitHub App
 // « DS-Studio App », device flow. L'app affiche un code, le dev le saisit sur
@@ -13,9 +14,10 @@ import { StudioError } from './store.js';
 // au navigateur. Réservé à Pro (cadrage GitHub, décision 8).
 export const GITHUB_CLIENT_ID = 'Iv23liZqDLgcMvMUlhMN';
 export const GITHUB_APP_SLUG = 'ds-studio-app';
-export const PRO_ONLY = 'GitHub est réservé à DS-Studio Pro : passer Pro depuis la page Compte de l’app.';
-const SESSION_LOST = 'Connexion GitHub expirée ou retirée : reconnecter GitHub dans Réglages.';
-const UNREACHABLE = 'GitHub injoignable (réseau ou délai dépassé).';
+// Textes traduits à l'appel (langue de l'interface), jamais au chargement.
+export const proOnly = () => t('server.githubAuth.proOnly');
+const sessionLost = () => t('server.githubAuth.sessionLost');
+const unreachable = () => t('server.githubAuth.unreachable');
 const API_VERSION = '2022-11-28';
 // Jeton renouvelé une minute avant son expiration.
 const MARGIN_MS = 60_000;
@@ -117,7 +119,7 @@ export class GithubAuth {
     try {
       auth.stored = storedSchema.parse(JSON.parse(await readPrivate(auth.file, 100_000)));
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('github.json illisible : GitHub déconnecté.');
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('github.json illisible : GitHub déconnecté.'); // i18n-ignore : journal
     }
     return auth;
   }
@@ -135,7 +137,7 @@ export class GithubAuth {
     await fs.rm(this.file, { force: true });
   }
   private requirePro() {
-    if (!this.options.isPro()) throw new StudioError(PRO_ONLY, 402);
+    if (!this.options.isPro()) throw new StudioError(proOnly(), 402);
   }
 
   // Formulaire OAuth de github.com : paramètres en corps encodé, réponse JSON
@@ -151,10 +153,10 @@ export class GithubAuth {
         signal: AbortSignal.timeout(15_000),
       });
     } catch {
-      throw new StudioError(UNREACHABLE, 502);
+      throw new StudioError(unreachable(), 502);
     }
     const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!res.ok) throw new StudioError(`GitHub a refusé la connexion (${res.status}).`, 502);
+    if (!res.ok) throw new StudioError(t('server.githubAuth.refused', { status: res.status }), 502);
     return body;
   }
 
@@ -214,7 +216,7 @@ export class GithubAuth {
     if (!p) return this.status();
     if (this.ms() >= p.expiresAt) {
       this.pending = null;
-      this.message = 'Code expiré : relancer la connexion GitHub.';
+      this.message = t('server.githubAuth.codeExpired');
       return this.status();
     }
     try {
@@ -235,10 +237,10 @@ export class GithubAuth {
         this.pending = null;
         this.message =
           error === 'access_denied'
-            ? 'Connexion GitHub refusée sur github.com.'
+            ? t('server.githubAuth.denied')
             : error === 'expired_token'
-              ? 'Code expiré : relancer la connexion GitHub.'
-              : `Connexion GitHub impossible (${error.slice(0, 60)}).`;
+              ? t('server.githubAuth.codeExpired')
+              : t('server.githubAuth.failed', { error: error.slice(0, 60) });
       } else {
         this.pending = null;
         await this.accept(body);
@@ -246,7 +248,7 @@ export class GithubAuth {
     } catch (e) {
       // Réseau coupé : on réessaie au prochain tour, le code reste valable.
       p.nextAt = this.ms() + p.intervalMs;
-      this.message = e instanceof StudioError ? e.message : UNREACHABLE;
+      this.message = e instanceof StudioError ? e.message : unreachable();
     }
     return this.status();
   }
@@ -262,7 +264,7 @@ export class GithubAuth {
   async token(): Promise<string> {
     this.requirePro();
     const s = this.stored;
-    if (!s) throw new StudioError('GitHub n’est pas connecté : le connecter dans Réglages.', 409);
+    if (!s) throw new StudioError(t('server.githubAuth.notConnected'), 409);
     const expires = s.accessExpiresAt ? new Date(s.accessExpiresAt).getTime() : Infinity;
     if (this.ms() < expires - MARGIN_MS) return s.accessToken;
     this.refreshing ??= this.renew(s).finally(() => (this.refreshing = null));
@@ -277,8 +279,8 @@ export class GithubAuth {
   private async renew(s: Stored) {
     const usable = s.refreshToken && (!s.refreshExpiresAt || this.ms() < new Date(s.refreshExpiresAt).getTime());
     if (!usable) {
-      await this.forget(SESSION_LOST);
-      throw new StudioError(SESSION_LOST, 401);
+      await this.forget(sessionLost());
+      throw new StudioError(sessionLost(), 401);
     }
     const body = await this.oauth('/login/oauth/access_token', {
       client_id: this.clientId,
@@ -286,8 +288,8 @@ export class GithubAuth {
       refresh_token: s.refreshToken!,
     });
     if (typeof body.error === 'string') {
-      await this.forget(SESSION_LOST);
-      throw new StudioError(SESSION_LOST, 401);
+      await this.forget(sessionLost());
+      throw new StudioError(sessionLost(), 401);
     }
     await this.accept(body);
     return this.stored!.accessToken;
@@ -311,14 +313,14 @@ export class GithubAuth {
         signal: AbortSignal.timeout(20_000),
       });
     } catch {
-      throw new StudioError(UNREACHABLE, 502);
+      throw new StudioError(unreachable(), 502);
     }
     const data = (await res.json().catch(() => ({}))) as T & { message?: string };
     if (res.status === 401) {
-      if (!token) await this.forget(SESSION_LOST);
-      throw new StudioError(SESSION_LOST, 401);
+      if (!token) await this.forget(sessionLost());
+      throw new StudioError(sessionLost(), 401);
     }
-    if (!res.ok) throw new StudioError(`GitHub : ${String(data.message ?? res.status).slice(0, 200)}.`, 502);
+    if (!res.ok) throw new StudioError(t('server.githubAuth.apiError', { message: String(data.message ?? res.status).slice(0, 200) }), 502);
     return data;
   }
 
@@ -345,8 +347,8 @@ export class GithubAuth {
   // signée : le jeton n'y est pas renvoyé (fetch retire `Authorization` d'une
   // redirection vers un autre domaine).
   async archive(fullName: string, ref: string, maxBytes: number): Promise<Buffer> {
-    if (!REPO_NAME.test(fullName) || fullName.split('/').some((p) => /^\.+$/.test(p))) throw new StudioError('Nom de dépôt invalide (attendu : propriétaire/dépôt).', 400);
-    if (!ref || ref.length > 200 || /\.\.|[\s~^:?*[\\]/.test(ref)) throw new StudioError('Branche invalide.', 400);
+    if (!REPO_NAME.test(fullName) || fullName.split('/').some((p) => /^\.+$/.test(p))) throw new StudioError(t('server.githubAuth.badRepoName'), 400);
+    if (!ref || ref.length > 200 || /\.\.|[\s~^:?*[\\]/.test(ref)) throw new StudioError(t('server.githubAuth.badBranch'), 400);
     const bearer = await this.token();
     const route = `/repos/${fullName}/tarball/${ref.split('/').map(encodeURIComponent).join('/')}`;
     let res: Response;
@@ -356,16 +358,16 @@ export class GithubAuth {
         signal: AbortSignal.timeout(120_000),
       });
     } catch {
-      throw new StudioError(UNREACHABLE, 502);
+      throw new StudioError(unreachable(), 502);
     }
     if (res.status === 401) {
-      await this.forget(SESSION_LOST);
-      throw new StudioError(SESSION_LOST, 401);
+      await this.forget(sessionLost());
+      throw new StudioError(sessionLost(), 401);
     }
-    if (res.status === 404) throw new StudioError(`Dépôt ou branche introuvable, ou DS-Studio n'y a pas accès : ${fullName}@${ref}.`, 404);
-    if (!res.ok || !res.body) throw new StudioError(`GitHub : archive refusée (${res.status}).`, 502);
+    if (res.status === 404) throw new StudioError(t('server.githubAuth.notFound', { repo: fullName, ref }), 404);
+    if (!res.ok || !res.body) throw new StudioError(t('server.githubAuth.archiveRefused', { status: res.status }), 502);
     const length = Number(res.headers.get('content-length'));
-    const tooBig = new StudioError(`Dépôt trop volumineux (archive de plus de ${Math.round(maxBytes / 1e6)} Mo).`, 413);
+    const tooBig = new StudioError(t('server.githubAuth.tooBig', { mb: Math.round(maxBytes / 1e6) }), 413);
     if (length > maxBytes) throw tooBig;
     const chunks: Buffer[] = [];
     let total = 0;
@@ -377,7 +379,7 @@ export class GithubAuth {
       }
     } catch (e) {
       if (e === tooBig) throw e;
-      throw new StudioError(UNREACHABLE, 502);
+      throw new StudioError(unreachable(), 502);
     }
     return Buffer.concat(chunks);
   }

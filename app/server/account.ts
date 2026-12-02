@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { verifyLicense, type LicenseCheck, type LicensePayload } from '../../server/license.js';
 import { atomicWrite, readPrivate } from './files.js';
 import { StudioError } from './store.js';
+import { t, getLang } from '../shared/i18n.js';
 
 // Compte DS-Studio dans l'app (lot 3) : le serveur local porte la session
 // (jeton dans `account.json` du dossier de réglages, jamais rendu au
@@ -21,9 +22,11 @@ export interface Subscription {
   cancelAtPeriodEnd: boolean;
 }
 
-export const NOT_CONNECTED = 'Assistant indisponible : se connecter à votre compte DS-Studio dans Réglages. Tout le reste fonctionne.';
-export const OFFLINE = 'Serveur DS-Studio injoignable (réseau ou délai dépassé) : l’atelier continue sans l’assistant.';
-const SESSION_LOST = 'Session expirée : se reconnecter dans Réglages.';
+// Textes traduits à l'appel (langue de l'interface), jamais au chargement.
+export const notConnected = () => t('server.account.notConnected');
+const OFFLINE = 'server.account.offline';
+const SESSION_LOST = 'server.account.sessionLost';
+type Notice = typeof OFFLINE | typeof SESSION_LOST;
 
 // Rafraîchissement de `/v1/me` toutes les 10 min en ligne, nouvel essai toutes
 // les 60 s hors ligne ; licence renouvelée après 6 h ou dès qu'elle n'est plus valide.
@@ -73,7 +76,6 @@ export interface PendingLink {
   url: string;
   expiresAt: string;
 }
-export const LINK_EXPIRED = 'Connexion par le navigateur expirée : la relancer.';
 
 export interface AccountStatus {
   status: 'none' | 'connected';
@@ -113,7 +115,8 @@ export class AccountClient {
   private stored: Stored | null = null;
   private me: Me | null = null;
   private online = true;
-  private message: string | null = null;
+  // Clé du message, traduite à chaque `status()`.
+  private message: Notice | null = null;
   private refreshedAt = 0;
   /** Lien demandé au serveur : le `deviceCode` ne quitte jamais ce processus. */
   private pending: (PendingLink & { deviceCode: string }) | null = null;
@@ -135,7 +138,7 @@ export class AccountClient {
     try {
       client.stored = storedSchema.parse(JSON.parse(await readPrivate(client.file, 100_000)));
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('account.json illisible : compte déconnecté.');
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('account.json illisible : compte déconnecté.'); // i18n-ignore : journal
     }
     return client;
   }
@@ -144,7 +147,7 @@ export class AccountClient {
     await fs.mkdir(this.options.dir, { recursive: true, mode: 0o700 });
     await atomicWrite(this.file, JSON.stringify(this.stored, null, 2) + '\n');
   }
-  private async forget(message: string | null) {
+  private async forget(message: Notice | null) {
     this.pending = null;
     this.stored = null;
     this.me = null;
@@ -159,10 +162,11 @@ export class AccountClient {
     route: string,
     init: { json?: unknown; method?: string; auth?: boolean; origin?: Origin; timeoutMs?: number; keepalive?: boolean } = {},
   ): Promise<T> {
-    const headers: Record<string, string> = {};
+    // Langue de l'interface : erreurs du serveur, mails et paiement du compte (lot 3).
+    const headers: Record<string, string> = { 'x-ds-lang': getLang() };
     if (init.json !== undefined) headers['content-type'] = 'application/json';
     if (init.auth !== false) {
-      if (!this.stored) throw new StudioError(NOT_CONNECTED, 503);
+      if (!this.stored) throw new StudioError(notConnected(), 503);
       headers.authorization = `Bearer ${this.stored.token}`;
     }
     if (init.origin) headers['x-ds-origin'] = init.origin;
@@ -182,7 +186,7 @@ export class AccountClient {
     } catch {
       this.online = false;
       this.message = OFFLINE;
-      throw new StudioError(OFFLINE, 502);
+      throw new StudioError(t(OFFLINE), 502);
     }
     this.online = true;
     this.message = null;
@@ -194,10 +198,10 @@ export class AccountClient {
     }
     if (response.status === 401 && init.auth !== false) {
       await this.forget(SESSION_LOST);
-      throw new StudioError(SESSION_LOST, 401);
+      throw new StudioError(t(SESSION_LOST), 401);
     }
     if (!response.ok)
-      throw new StudioError(typeof body.error === 'string' ? body.error : `Serveur DS-Studio : erreur ${response.status}.`, response.status);
+      throw new StudioError(typeof body.error === 'string' ? body.error : t('server.account.serverError', { status: response.status }), response.status);
     // Réponse avec maintien : 200 envoyé avant la fin, échec dans le corps.
     if (init.keepalive && typeof body.error === 'string' && typeof body.status === 'number') throw new StudioError(body.error, body.status);
     return body as T;
@@ -205,7 +209,7 @@ export class AccountClient {
 
   async signup(email: string, password: string) {
     const r = await this.api<{ message?: string }>('/v1/auth/signup', { json: { email, password }, auth: false });
-    return r.message ?? 'Compte créé.';
+    return r.message ?? t('server.account.created');
   }
   async login(email: string, password: string) {
     this.pending = null; // un sondage en vol n'écrase plus cette session
@@ -221,7 +225,7 @@ export class AccountClient {
   // ouvre dans le navigateur ; connecté sur le site (Google, GitHub ou mail),
   // un clic approuve, et `linkPoll` récupère la session comme `login`.
   async linkStart() {
-    if (this.stored) throw new StudioError('Déjà connecté : se déconnecter d’abord.', 409);
+    if (this.stored) throw new StudioError(t('server.account.alreadyConnected'), 409);
     const r = await this.api<Record<string, unknown>>('/v1/auth/app-link', { method: 'POST', auth: false });
     // Réponse du serveur distant rendue au navigateur (lien ouvert, `href`) :
     // jamais une adresse `javascript:` ou autre ; http seulement contre un
@@ -230,7 +234,7 @@ export class AccountClient {
     const schemes = this.apiUrl.startsWith('http://') ? ['https:', 'http:'] : ['https:'];
     const expires = typeof r.expiresAt === 'string' ? Date.parse(r.expiresAt) : NaN;
     if (typeof r.deviceCode !== 'string' || typeof r.userCode !== 'string' || !url || !schemes.includes(url.protocol) || Number.isNaN(expires))
-      throw new StudioError('Serveur DS-Studio : réponse de connexion illisible.', 502);
+      throw new StudioError(t('server.account.linkUnreadable'), 502);
     this.pending = { deviceCode: r.deviceCode, userCode: r.userCode, url: url.toString(), expiresAt: new Date(expires).toISOString() };
     return this.status();
   }
@@ -247,7 +251,7 @@ export class AccountClient {
     if (!p) return this.status();
     if (new Date(p.expiresAt).getTime() <= this.now().getTime()) {
       this.pending = null;
-      throw new StudioError(LINK_EXPIRED, 410);
+      throw new StudioError(t('server.account.linkExpired'), 410);
     }
     let r: { pending?: boolean; token?: string; account?: Me };
     try {
@@ -273,11 +277,11 @@ export class AccountClient {
 
   async forgot(email: string) {
     const r = await this.api<{ message?: string }>('/v1/auth/forgot', { json: { email }, auth: false });
-    return r.message ?? 'Mail envoyé.';
+    return r.message ?? t('server.account.mailSent');
   }
   async reset(code: string, password: string) {
     const r = await this.api<{ message?: string }>('/v1/auth/reset', { json: { token: code, password }, auth: false });
-    return r.message ?? 'Mot de passe changé.';
+    return r.message ?? t('server.account.passwordChanged');
   }
   async logout() {
     this.pending = null;
@@ -309,7 +313,7 @@ export class AccountClient {
       // (écriture d'`account.json` refusée…) est journalisée, jamais relancée :
       // la minuterie appelle `refresh` sans l'attendre, et un rejet non géré
       // arrêtait le serveur local (revue du 2026-11-13, n° 10).
-      if (!(e instanceof StudioError)) console.error('Compte : rafraîchissement en échec.', e);
+      if (!(e instanceof StudioError)) console.error('Compte : rafraîchissement en échec.', e); // i18n-ignore : journal
     }
     return this.status();
   }
@@ -337,7 +341,7 @@ export class AccountClient {
   // La licence gardée, vérifiée avec la clé publique à l'instant présent.
   license(): LicenseCheck | null {
     if (!this.stored?.license) return null;
-    if (!this.options.publicKey) return { status: 'invalid', reason: 'clé publique absente' };
+    if (!this.options.publicKey) return { status: 'invalid', reason: 'clé publique absente' }; // i18n-ignore : raison interne, jamais affichée
     return verifyLicense(this.options.publicKey, this.stored.license, this.now());
   }
 
@@ -375,7 +379,7 @@ export class AccountClient {
             }
           : null,
       catalog: this.me?.catalog ?? null,
-      message: this.message,
+      message: this.message && t(this.message),
     };
   }
 
@@ -386,7 +390,7 @@ export class AccountClient {
     return { enabled: true, reason: null };
   }
   off(reason: OffReason) {
-    return reason === 'account' ? NOT_CONNECTED : OFFLINE;
+    return reason === 'account' ? notConnected() : t(OFFLINE);
   }
 
   // Minuterie de fond : usage à jour, retour en ligne constaté sans action de

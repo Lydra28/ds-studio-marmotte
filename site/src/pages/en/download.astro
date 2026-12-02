@@ -1,0 +1,47 @@
+---
+// Téléchargement anglais (version anglaise, lot 4) : adaptation de
+// pages/telecharger.astro ; consignes par système dans i18n/en/site.json
+// (site.installer.*), partagées avec la page française.
+import Base from '../../layouts/Base.astro';
+import PixelIcon from '../../components/PixelIcon.astro';
+import { DOWNLOADS, INSTALLERS } from '../../lib/site';
+import { pathFor, t, type SiteKey } from '../../lib/i18n';
+
+const text = (icon: string, part: 'detail' | 'note') => t('en', `site.installer.${icon}.${part}` as SiteKey);
+---
+
+<Base title="Download" description="Download DS-Studio for Windows, macOS or Linux.">
+  <div class="page-head">
+    <h1>Download DS-Studio</h1>
+    <p class="lead">Always the latest published version. The app then updates by itself (Windows and Linux).</p>
+  </div>
+  <div class="os-cols">
+    {
+      INSTALLERS.map((i) => (
+        <section class="os-col" aria-labelledby={`os-${i.icon}`}>
+          <span class="os-icon">
+            <PixelIcon name={i.icon} scale={3} />
+          </span>
+          <h2 id={`os-${i.icon}`}>{i.os}</h2>
+          <p class="muted">{text(i.icon, 'detail')}</p>
+          <a class="button primary" href={`${DOWNLOADS}/${i.file}`} download>
+            {t('en', 'site.download.for', { os: i.os })}
+          </a>
+          <h3>{t('en', 'site.download.firstLaunch')}</h3>
+          <p class="os-note">{text(i.icon, 'note')}</p>
+          {'command' in i && <pre class="os-cmd"><code>{i.command}</code></pre>}
+        </section>
+      ))
+    }
+  </div>
+
+  <section class="next" aria-labelledby="ensuite">
+    <h2 id="ensuite">Next steps</h2>
+    <ol class="steps">
+      <li><div>On first launch, choose the projects folder.</div></li>
+      <li><div>Sign in with a <a href={pathFor('en', '/compte/')}>DS-Studio account</a> from the app’s Account page.</div></li>
+      <li><div>Create a blank project, or one from a website’s address.</div></li>
+      <li><div>For Figma, <a href={pathFor('en', '/plugin-figma/')}>install the plugin</a>.</div></li>
+    </ol>
+  </section>
+</Base>

@@ -5,9 +5,11 @@
 // de paiement (la carte bancaire se saisit uniquement sur la page Stripe).
 // Le prix vient du catalogue, comme la carte Pro de Prices.astro.
 import icon from '../../../desktop/logo-small.png';
-import { euros, loadCatalog } from '../lib/site';
+import { loadCatalog } from '../lib/site';
+import { eur, langOfPath, t } from '../lib/i18n';
 
 const c = await loadCatalog();
+const lang = langOfPath(Astro.url.pathname);
 ---
 
 <div class="gc" aria-hidden="true">
@@ -21,8 +23,8 @@ const c = await loadCatalog();
     </div>
     <span class="gc-chip"></span>
     <div class="gc-bottom">
-      <p class="gc-price">{euros(c.pro.amountCents)} <span>/ mois</span></p>
-      <p class="gc-foot">Assistant · Mur des DA · GitHub</p>
+      <p class="gc-price">{eur(lang, c.pro.amountCents)} <span>{t(lang, 'site.common.perMonth')}</span></p>
+      <p class="gc-foot">{t(lang, 'site.glass.features')}</p>
     </div>
   </div>
 </div>

@@ -1,0 +1,22 @@
+{
+  "mail.verify.subject": "DS-Studio : confirmation de votre adresse",
+  "mail.verify.body": "Bonjour,\n\nPour activer votre compte DS-Studio, voici le lien à ouvrir (valable {hours} h) :\n{link}\n\nSi vous n’êtes pas à l’origine de cette demande, ce mail peut être ignoré.",
+  "mail.reset.subject": "DS-Studio : nouveau mot de passe",
+  "mail.reset.body": "Bonjour,\n\nPour choisir un nouveau mot de passe DS-Studio, voici le code à saisir dans l’application (valable {hours} h) :\n{token}\n\nSi vous n’êtes pas à l’origine de cette demande, ce mail peut être ignoré : rien ne change.",
+  "mail.appLinked.subject": "DS-Studio : nouvelle app connectée à votre compte",
+  "mail.appLinked.body": "Bonjour,\n\nUne app DS-Studio vient d’être connectée à votre compte le {when} (heure de Paris){country}.\n\nSi c’était vous, rien à faire. Sinon, choisir un nouveau mot de passe avec « mot de passe oublié », sur le site ou dans l’app : toutes les sessions de votre compte, celle de cette app comprise, seront coupées.",
+  "mail.appLinked.country": ", depuis une connexion située dans le pays « {country} »",
+  "mail.inactive.subject": "DS-Studio : votre compte sera supprimé dans 30 jours",
+  "mail.inactive.body": "Bonjour,\n\nVous ne vous êtes pas connecté à votre compte DS-Studio depuis {years} ans. Sans connexion d’ici le {date}, il sera supprimé avec son historique d’usage.\n\nPour le garder, il suffit de vous connecter {where}.\n\nVos projets restent sur votre poste : ils ne sont pas concernés.",
+  "mail.inactive.whereApp": "dans l’application DS-Studio",
+  "mail.inactive.whereSite": "dans l’application DS-Studio ou sur {url}",
+  "mail.withdrawal.subject": "DS-Studio : accusé de réception de votre rétractation",
+  "mail.withdrawal.body": "Bonjour {name},\n\nNous avons reçu votre rétractation le {received} pour : {label}.\n\n{refund}\n{pro}\nRomain Aubert, DS-Studio",
+  "mail.withdrawal.pro": "L’abonnement Pro est résilié sans renouvellement, et son usage inclus est arrêté.",
+  "mail.withdrawal.refund": "Montant remboursé : {amount} ({why}), sur le moyen de paiement de l’achat, au plus tard le {date}.",
+  "mail.withdrawal.refundNone": "Montant remboursé : {amount} ({why}).",
+  "mail.withdrawal.whyPro": "part du mois restant",
+  "mail.withdrawal.whyCredits": "crédits non utilisés",
+  "mail.withdrawal.whyProNone": "mois écoulé",
+  "mail.withdrawal.whyCreditsNone": "crédits déjà utilisés"
+}

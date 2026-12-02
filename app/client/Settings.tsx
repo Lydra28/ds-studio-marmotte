@@ -7,6 +7,7 @@ import {
   getGithub,
   getSettings,
   githubAction,
+  setLanguage,
   type AccountAction,
   type AccountStatus,
   type DesktopAction,
@@ -17,73 +18,74 @@ import {
   type Settings,
   type UpdateState,
 } from './api.js';
+import { getLang, LANG_NAMES, LANGS, longDate, money, moneyExact, shortTime, t, tn, type Lang } from '../shared/i18n.js';
 
 // Réglages de l'application : compte DS-Studio (lot 3), lecture de ce que
 // l'app sait d'elle-même, plus deux actions que seule l'app installée sait
 // faire (changer de dossier, mettre à jour). Rien à éditer dans un fichier :
 // c'est la page qui remplace le `.env` pour l'utilisateur.
-const time = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-const day = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+const time = (iso: string) => shortTime(iso);
+const day = (iso: string) => longDate(iso);
 // Coût du modèle compté en centimes de dollar (1 crédit OpenRouter = 1 $) ; crédits et inclus Pro vendus en centimes d'euro (lot 4).
-const amount = (cents: number) => (cents / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const dollars = (cents: number) => `${amount(cents)} $`;
-const euros = (cents: number) => `${amount(cents)} €`;
+const dollars = (cents: number) => moneyExact(cents, 'USD');
+const euros = (cents: number) => moneyExact(cents);
 // Prix et débit moyen d'une génération : catalogue du serveur (lot 7,
 // `catalog` de server/billing.ts), jamais recopiés ici.
-const euroLabel = (cents: number) => (cents % 100 === 0 ? `${cents / 100} €` : euros(cents));
+const euroLabel = (cents: number) => money(cents);
 
 function updateLabel(u: UpdateState | null) {
-  if (!u) return 'Mises à jour gérées hors de l’app (atelier lancé depuis les sources).';
+  if (!u) return t('update.external');
   switch (u.status) {
     case 'disabled':
-      return u.reason ?? 'Mises à jour désactivées.';
+      return u.reason ?? t('update.disabled');
     case 'idle':
-      return 'Pas encore vérifié.';
+      return t('update.idle');
     case 'checking':
-      return 'Vérification…';
+      return t('update.checking');
     case 'up-to-date':
-      return `À jour${u.checkedAt ? ` (vérifié à ${time(u.checkedAt)})` : ''}.`;
+      return u.checkedAt ? t('update.upToDateAt', { time: time(u.checkedAt) }) : t('update.upToDate');
     case 'downloading':
-      return `Téléchargement de la version ${u.available ?? ''}… ${u.progress ?? 0} %`;
+      return t('update.downloading', { version: u.available ?? '', progress: u.progress ?? 0 });
     case 'ready':
-      return `Version ${u.available ?? ''} téléchargée : elle s’installera au prochain redémarrage.`;
+      return t('update.ready', { version: u.available ?? '' });
     case 'error':
-      return `Mise à jour impossible : ${u.message ?? 'erreur inconnue'}.`;
+      return t('update.error', { message: u.message ?? t('update.unknownError') });
   }
 }
 
-const tierLabel = (a: AccountStatus) => (a.tier === 'pro' ? (a.gifted ? 'Pro (offert)' : 'Pro') : 'Gratuit');
+const tierLabel = (a: AccountStatus) => (a.tier === 'pro' ? (a.gifted ? t('tier.proGifted') : 'Pro') : t('tier.free'));
 function licenseLabel(a: AccountStatus) {
   const l = a.license;
-  if (!l || l.state === 'none') return 'Pas encore de licence : actualiser une fois en ligne.';
-  if (l.state === 'valid' && l.expiresAt) return `Valide jusqu’au ${day(l.expiresAt)}, renouvelée en ligne.`;
-  if (l.state === 'grace' && l.graceUntil) return `Expirée : tolérée hors ligne jusqu’au ${day(l.graceUntil)}, se reconnecter au réseau.`;
-  if (l.state === 'expired') return 'Expirée : palier Gratuit jusqu’au prochain contact avec le serveur.';
-  return 'Illisible : actualiser, ou se déconnecter puis se reconnecter.';
+  if (!l || l.state === 'none') return t('license.none');
+  if (l.state === 'valid' && l.expiresAt) return t('license.valid', { date: day(l.expiresAt) });
+  if (l.state === 'grace' && l.graceUntil) return t('license.grace', { date: day(l.graceUntil) });
+  if (l.state === 'expired') return t('license.expired');
+  return t('license.unreadable');
 }
 function subscriptionLabel(a: AccountStatus) {
   const s = a.subscription;
   if (!s || a.plan !== 'pro') return '';
-  if (s.status === 'past_due') return 'Paiement en attente : mettre la carte à jour (Gérer mon abonnement).';
-  const end = s.currentPeriodEnd ? `Pro jusqu’au ${day(s.currentPeriodEnd)}` : 'Pro';
-  return s.cancelAtPeriodEnd ? `${end}, résiliation programmée à cette date.` : `${end}, renouvelé automatiquement.`;
+  if (s.status === 'past_due') return t('subscription.pastDue');
+  const end = s.currentPeriodEnd ? t('subscription.proUntil', { date: day(s.currentPeriodEnd) }) : 'Pro';
+  return s.cancelAtPeriodEnd ? t('subscription.canceling', { end }) : t('subscription.renewing', { end });
 }
 
 // Formulaire hors connexion : connexion, création, mot de passe oublié (code
 // par mail puis nouveau mot de passe). Adresse et mot de passe ne font que
 // passer par le serveur local, qui garde le jeton de session pour lui.
 type Mode = 'login' | 'signup' | 'forgot' | 'reset';
-const TABS: { id: Mode; label: string }[] = [
-  { id: 'login', label: 'Connexion' },
-  { id: 'signup', label: 'Créer un compte' },
-  { id: 'forgot', label: 'Mot de passe oublié' },
-];
-const SUBMIT: Record<Mode, string> = {
-  login: 'Se connecter',
-  signup: 'Créer mon compte',
-  forgot: 'Recevoir un code',
-  reset: 'Changer le mot de passe',
-};
+// Libellés lus au rendu (jamais au chargement du module : langue pas encore posée).
+const TABS = [
+  { id: 'login', label: 'auth.tab.login' },
+  { id: 'signup', label: 'auth.tab.signup' },
+  { id: 'forgot', label: 'auth.tab.forgot' },
+] as const satisfies readonly { id: Mode; label: string }[];
+const SUBMIT = {
+  login: 'auth.submit.login',
+  signup: 'auth.submit.signup',
+  forgot: 'auth.submit.forgot',
+  reset: 'auth.submit.reset',
+} as const satisfies Record<Mode, string>;
 
 // Après l'ouverture d'une page Stripe, le compte change par webhook côté
 // serveur : l'app relit le compte toutes les WATCH_EVERY_MS et dès que la
@@ -143,8 +145,8 @@ export function AccountSection({
         setWatch(null);
         setNotice(
           watch.kind === 'portal'
-            ? 'Abonnement inchangé pour l’instant : en cas de modification récente, cliquer Actualiser dans un moment.'
-            : 'Pas encore de changement sur le compte : cliquer Actualiser dans un moment.',
+            ? t('watch.portalTimeout')
+            : t('watch.timeout'),
         );
         return;
       }
@@ -161,12 +163,12 @@ export function AccountSection({
         if (a.status !== 'connected') return;
         setNotice(
           watch.kind === 'portal'
-            ? 'Abonnement mis à jour.'
+            ? t('watch.portalDone')
             : watch.kind === 'pro'
-              ? 'Paiement reçu : Pro actif.'
+              ? t('watch.proDone')
               : a.usage
-                ? `Paiement reçu : crédits ${euros(a.usage.creditCents)}.`
-                : 'Paiement reçu.',
+                ? t('watch.creditsDone', { amount: euros(a.usage.creditCents) })
+                : t('watch.paid'),
         );
       } catch {
         // Réseau coupé : on réessaie au prochain tour.
@@ -200,7 +202,7 @@ export function AccountSection({
         onChange(r.account);
         if (r.account.status === 'connected') {
           accountChanged();
-          setNotice('App connectée.');
+          setNotice(t('link.connected'));
         }
       } catch (e) {
         if (cancelled) return;
@@ -257,8 +259,8 @@ export function AccountSection({
         setWatch({ kind: action === 'portal' ? 'portal' : buy?.kind === 'pro' ? 'pro' : 'credits', before: r.account, until: Date.now() + WATCH_MS });
         setNotice(
           action === 'portal'
-            ? 'Page Compte du site ouverte dans le navigateur : « Gérer mon abonnement » s’y trouve. Le compte se met à jour ici tout seul après un changement (pendant 3 minutes).'
-            : 'Page de paiement ouverte dans le navigateur. Le compte se met à jour ici tout seul après le paiement (pendant 3 minutes).',
+            ? t('watch.portalOpened')
+            : t('watch.payOpened'),
         );
       } else setPayUrl('');
       if (action === 'signup') setMode('login');
@@ -286,7 +288,7 @@ export function AccountSection({
     const a = account;
     const u = a.usage;
     return (
-      <section className="settings-block account-block" aria-label="Compte">
+      <section className="settings-block account-block" aria-label={t('account.title')}>
         <div className="account-id">
           <Avatar account={a} large />
           <div>
@@ -296,47 +298,47 @@ export function AccountSection({
         </div>
         {/* Carte en verre : le solde et ce qu'on peut acheter, rien de technique. */}
         <div className="billing">
-          <p className="billing-label">{a.gifted ? 'Compte offert' : 'Solde'}</p>
+          <p className="billing-label">{a.gifted ? t('billing.gifted') : t('billing.balance')}</p>
           <p className="billing-amount">{u ? (a.gifted ? 'Pro' : euros(u.creditCents)) : '—'}</p>
           {u ? (
             <p className="billing-sub">
-              {a.gifted ? 'Compte offert : jamais débité.' : a.welcome ? `${euros(u.creditCents)} : une génération offerte` : 'Crédits disponibles.'}
+              {a.gifted ? t('billing.giftedSub') : a.welcome ? t('billing.welcome', { amount: euros(u.creditCents) }) : t('billing.available')}
             </p>
           ) : (
-            <p className="billing-sub">Solde indisponible hors ligne : actualiser une fois en ligne.</p>
+            <p className="billing-sub">{t('billing.offline')}</p>
           )}
           {u && a.plan === 'pro' && !a.gifted && (
             <p className="billing-sub">
-              {euros(u.includedLeftCents)} encore inclus ce mois
+              {t('billing.included', { amount: euros(u.includedLeftCents) })}
               {a.catalog && a.catalog.generationCents.wall > 0
-                ? ` (≈ ${Math.floor(u.includedLeftCents / a.catalog.generationCents.wall)} générations du Mur)`
+                ? tn('billing.includedGenerations', Math.floor(u.includedLeftCents / a.catalog.generationCents.wall))
                 : ''}
               .
             </p>
           )}
           {subscriptionLabel(a) && <p className="billing-sub">{subscriptionLabel(a)}</p>}
-          {!a.gifted && !a.catalog && <p className="hint">Prix indisponibles : cliquer Actualiser une fois en ligne.</p>}
+          {!a.gifted && !a.catalog && <p className="hint">{t('billing.noPrices')}</p>}
           {!a.gifted && a.catalog && (
             <>
               <div className="form-actions">
                 {a.catalog.packs.map((p) => (
                   <button key={p.pack} disabled={busy} onClick={() => void run('checkout', false, { kind: 'credits', pack: p.pack })}>
-                    Recharger {euroLabel(p.amountCents)}
+                    {t('billing.topUp', { amount: euroLabel(p.amountCents) })}
                   </button>
                 ))}
                 {a.plan === 'pro' ? (
                   <button disabled={busy} onClick={() => void run('portal')}>
-                    Gérer mon abonnement
+                    {t('billing.manage')}
                   </button>
                 ) : (
                   <button className="primary" disabled={busy} onClick={() => void run('checkout', false, { kind: 'pro' })}>
-                    Passer Pro ({euroLabel(a.catalog.pro.amountCents)}/mois{a.catalog.mode === 'test' ? ', test' : ''})
+                    {t(a.catalog.mode === 'test' ? 'billing.upgradeTest' : 'billing.upgrade', { amount: euroLabel(a.catalog.pro.amountCents) })}
                   </button>
                 )}
               </div>
               <p className="hint">
-                Le paiement se fait sur une page Stripe dans le navigateur ; l’app guette ensuite le compte pendant 3 minutes.
-                {a.catalog.mode === 'test' ? ' Paiements de test : aucune carte réelle débitée.' : ''}
+                {t('billing.stripeHint')}
+                {a.catalog.mode === 'test' ? t('billing.testHint') : ''}
               </p>
             </>
           )}
@@ -347,9 +349,9 @@ export function AccountSection({
             {payUrl && (
               <>
                 {' '}
-                Rien ne s’est ouvert ?{' '}
+                {t('billing.nothingOpened')}{' '}
                 <a href={payUrl} target="_blank" rel="noopener noreferrer">
-                  Ouvrir la page
+                  {t('billing.openPage')}
                 </a>
                 .
               </>
@@ -368,28 +370,26 @@ export function AccountSection({
         )}
         <div className="form-actions">
           <button disabled={busy} onClick={() => void run('refresh')}>
-            Actualiser
+            {t('common.refresh')}
           </button>
           <button disabled={busy} onClick={() => void run('logout')}>
-            Se déconnecter
+            {t('account.logout')}
           </button>
         </div>
         {/* Pour le support : licence, serveur, coût du modèle. Replié. */}
         <details className="details">
-          <summary>Détails</summary>
+          <summary>{t('account.details')}</summary>
           <dl>
-            <dt>Licence</dt>
+            <dt>{t('account.license')}</dt>
             <dd>{licenseLabel(a)}</dd>
-            <dt>Serveur</dt>
-            <dd>{a.online ? 'En ligne.' : 'Injoignable : Lenny et le Mur des DA reviennent avec le réseau.'}</dd>
+            <dt>{t('account.server')}</dt>
+            <dd>{a.online ? t('account.online') : t('account.offline')}</dd>
             {u && (
               <>
-                <dt>Aujourd’hui</dt>
-                <dd>
-                  {dollars(u.todayCents)} sur {dollars(u.dailyCapCents)} de plafond journalier (coût du modèle, remis à zéro à minuit UTC).
-                </dd>
-                <dt>Ce mois</dt>
-                <dd>{dollars(u.monthCents)} de coût du modèle.</dd>
+                <dt>{t('account.today')}</dt>
+                <dd>{t('account.todayUsage', { used: dollars(u.todayCents), cap: dollars(u.dailyCapCents) })}</dd>
+                <dt>{t('account.month')}</dt>
+                <dd>{t('account.monthUsage', { used: dollars(u.monthCents) })}</dd>
               </>
             )}
           </dl>
@@ -400,15 +400,12 @@ export function AccountSection({
   return (
     <section
       className={compact ? 'account-compact' : 'settings-block'}
-      {...(compact ? { 'aria-label': 'Connexion au compte' } : { 'aria-labelledby': 's-account' })}
+      {...(compact ? { 'aria-label': t('account.signinLabel') } : { 'aria-labelledby': 's-account' })}
     >
       {!compact && (
         <>
-          <h2 id="s-account">Compte</h2>
-          <p className="hint">
-            Un compte DS-Studio active Lenny, l’assistant, et le Mur des DA. Vos projets restent sur cet ordinateur : seuls la doctrine,
-            les tokens et les images envoyées au modèle passent par le serveur.
-          </p>
+          <h2 id="s-account">{t('account.title')}</h2>
+          <p className="hint">{t('account.intro')}</p>
         </>
       )}
       {account?.message && (
@@ -417,28 +414,28 @@ export function AccountSection({
         </p>
       )}
       <div className="account-tabs">
-        {TABS.map((t) => (
-          <button key={t.id} type="button" aria-pressed={mode === t.id || (mode === 'reset' && t.id === 'forgot')} onClick={() => pick(t.id)}>
-            {t.label}
+        {TABS.map((tab) => (
+          <button key={tab.id} type="button" aria-pressed={mode === tab.id || (mode === 'reset' && tab.id === 'forgot')} onClick={() => pick(tab.id)}>
+            {t(tab.label)}
           </button>
         ))}
       </div>
-      <form className="account-form" aria-label="Compte DS-Studio" onSubmit={submit}>
+      <form className="account-form" aria-label={t('account.formLabel')} onSubmit={submit}>
         {mode !== 'reset' && (
           <label>
-            Adresse mail
+            {t('auth.email')}
             <input type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
         )}
         {mode === 'reset' && (
           <label>
-            Code reçu par mail
+            {t('auth.code')}
             <input required autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value.trim())} />
           </label>
         )}
         {mode !== 'forgot' && (
           <label>
-            {mode === 'reset' ? 'Nouveau mot de passe' : 'Mot de passe'}
+            {mode === 'reset' ? t('auth.newPassword') : t('auth.password')}
             <input
               type="password"
               required
@@ -448,8 +445,8 @@ export function AccountSection({
             />
           </label>
         )}
-        {mode === 'signup' && <p className="hint">Un mail de confirmation arrive : cliquer sur son lien, puis se connecter ici.</p>}
-        {mode === 'forgot' && <p className="hint">Un code arrive par mail ; il sert à choisir un nouveau mot de passe.</p>}
+        {mode === 'signup' && <p className="hint">{t('auth.signupHint')}</p>}
+        {mode === 'forgot' && <p className="hint">{t('auth.forgotHint')}</p>}
         {notice && (
           <p className="message ok" role="status">
             {notice}
@@ -462,32 +459,32 @@ export function AccountSection({
         )}
         <div className="form-actions">
           <button className="primary" type="submit" disabled={busy}>
-            {SUBMIT[mode]}
+            {t(SUBMIT[mode])}
           </button>
           {mode === 'reset' && (
             <button type="button" onClick={() => pick('login')}>
-              Annuler
+              {t('common.cancel')}
             </button>
           )}
         </div>
       </form>
       {/* Connexion par le site : Google, GitHub ou mail, approuvée en un clic (cadrage OAuth du 2026-11-16). */}
-      <div className="account-link" aria-label="Connexion par le navigateur" role="group">
+      <div className="account-link" aria-label={t('link.group')} role="group">
         <p className="account-or">
-          <span>ou</span>
+          <span>{t('common.or')}</span>
         </p>
         {account?.link ? (
           <>
-            <p className="hint">Page ouverte dans le navigateur. Vérifier qu’elle affiche ce code, puis cliquer « Connecter l’app » :</p>
-            <p className="mono link-code" aria-label="Code de connexion">
+            <p className="hint">{t('link.hint')}</p>
+            <p className="mono link-code" aria-label={t('link.codeLabel')}>
               {account.link.userCode}
             </p>
             <div className="form-actions">
               <a className="button" href={account.link.url} target="_blank" rel="noopener noreferrer">
-                Rouvrir la page
+                {t('link.reopen')}
               </a>
               <button type="button" disabled={busy} onClick={() => void run('link-cancel')}>
-                Annuler
+                {t('common.cancel')}
               </button>
             </div>
           </>
@@ -495,7 +492,7 @@ export function AccountSection({
           <button type="button" className="account-link-start" disabled={busy} onClick={() => void startLink()}>
             <GoogleMark />
             <GithubMark />
-            Continuer avec Google ou GitHub
+            {t('link.start')}
           </button>
         )}
       </div>
@@ -569,48 +566,48 @@ function GithubSection({ tier }: { tier: string | undefined }) {
         GitHub
         {!g.pro && <GlassBadge>Pro</GlassBadge>}
       </h2>
-      <p className="hint">
-        DS-Studio lit le design system d’un dépôt et propose une pull request qui modifie ses valeurs de design ; vous mergez
-        vous-même sur GitHub. Le code est lu sur cet ordinateur.
-      </p>
+      <p className="hint">{t('github.intro')}</p>
       {!g.pro && (
         <p className="message" role="status">
-          Réservé à DS-Studio Pro : passer Pro depuis la page <a href={ACCOUNT_HASH}>Compte</a>.
+          {t('github.proOnly.before')} <a href={ACCOUNT_HASH}>{t('github.account')}</a>
+          {t('github.proOnly.after')}
         </p>
       )}
       {g.status === 'connected' && (
         <dl>
-          <dt>Compte</dt>
+          <dt>{t('github.account')}</dt>
           <dd className="mono">{g.login}</dd>
         </dl>
       )}
       {g.status === 'pending' && g.userCode && (
         <div className="github-code">
           <p>
-            Saisir ce code sur <span className="mono">{g.verificationUri}</span> :
+            {t('github.enterCode.before')} <span className="mono">{g.verificationUri}</span>
+            {t('github.enterCode.after')}
           </p>
-          <p className="mono github-user-code" aria-label="Code GitHub">
+          <p className="mono github-user-code" aria-label={t('github.codeLabel')}>
             {g.userCode}
           </p>
           <p className="hint">
-            En attente de GitHub{g.expiresAt ? `, code valable jusqu’à ${time(g.expiresAt)}` : ''}. Choisir ensuite les dépôts
-            auxquels DS-Studio a accès.
+            {t('github.waiting')}
+            {g.expiresAt ? t('github.validUntil', { time: time(g.expiresAt) }) : ''}
+            {t('github.thenPick')}
           </p>
         </div>
       )}
       {repos && (
         <div>
           {repos.length ? (
-            <ul className="github-repos" aria-label="Dépôts accessibles">
+            <ul className="github-repos" aria-label={t('github.repos')}>
               {repos.map((r) => (
                 <li key={r.fullName}>
                   <span className="mono">{r.fullName}</span>
-                  {r.private ? ' (privé)' : ''}
+                  {r.private ? t('github.private') : ''}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="hint">Aucun dépôt accessible : ajouter DS-Studio à un dépôt sur GitHub.</p>
+            <p className="hint">{t('github.noRepos')}</p>
           )}
         </div>
       )}
@@ -627,31 +624,31 @@ function GithubSection({ tier }: { tier: string | undefined }) {
       <div className="form-actions">
         {g.status === 'none' && (
           <button className="primary" disabled={busy || !g.pro} onClick={() => void run('start')}>
-            Connecter GitHub
+            {t('github.connect')}
           </button>
         )}
         {g.status === 'pending' && (
           <>
-            {g.verificationUri && <button onClick={() => open(g.verificationUri!)}>Ouvrir GitHub</button>}
+            {g.verificationUri && <button onClick={() => open(g.verificationUri!)}>{t('github.open')}</button>}
             <button disabled={busy} onClick={() => void run('cancel')}>
-              Annuler
+              {t('common.cancel')}
             </button>
           </>
         )}
         {g.status === 'connected' && (
           <>
             <button disabled={busy || !g.pro} onClick={() => void run('repos')}>
-              Voir mes dépôts
+              {t('github.myRepos')}
             </button>
-            <button onClick={() => open(g.installUrl)}>Ajouter un dépôt</button>
+            <button onClick={() => open(g.installUrl)}>{t('github.addRepo')}</button>
             <button disabled={busy} onClick={() => void run('logout')}>
-              Déconnecter GitHub
+              {t('github.disconnect')}
             </button>
           </>
         )}
       </div>
       {g.status === 'connected' && (
-        <p className="hint">Déconnecter efface les jetons de cet ordinateur ; l’accès se retire aussi dans les réglages GitHub (Applications).</p>
+        <p className="hint">{t('github.disconnectHint')}</p>
       )}
     </section>
   );
@@ -679,12 +676,12 @@ export function AccountPage({ onBack, welcome = true }: { onBack: () => void; we
   return (
     <div className="home settings">
       <button className="settings-back" onClick={onBack}>
-        ← Retour
+        {t('common.back')}
       </button>
       <header className="home-hero">
         <div>
-          <h1>Compte</h1>
-          <p className="home-lead">Compte DS-Studio, solde et abonnement.</p>
+          <h1>{t('account.title')}</h1>
+          <p className="home-lead">{t('accountPage.lead')}</p>
         </div>
       </header>
       {error && (
@@ -693,22 +690,61 @@ export function AccountPage({ onBack, welcome = true }: { onBack: () => void; we
             {error}
           </p>
           <div className="form-actions">
-            <button onClick={load}>Réessayer</button>
+            <button onClick={load}>{t('common.retry')}</button>
           </div>
         </div>
       )}
-      {!account && !error && <p className="home-loading">Chargement du compte…</p>}
+      {!account && !error && <p className="home-loading">{t('accountPage.loading')}</p>}
       {account && (
         <div className="settings-grid settings-grid--single">
           <AccountSection account={account} onChange={setAccount} />
           {welcome && (
             <p className="hint">
-              <a href={WELCOME_HASH}>Revoir la présentation</a> : compte, GitHub et plugin Figma en trois étapes.
+              <a href={WELCOME_HASH}>{t('accountPage.replay')}</a>
+              {t('accountPage.replayEnd')}
             </p>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+// Langue de l'interface (version anglaise) : retenue dans les réglages de
+// l'app par le serveur local, page rechargée pour tout redessiner dans la
+// nouvelle langue (serveur local compris : ses messages suivent).
+function LanguageSection() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const change = async (lang: Lang) => {
+    if (lang === getLang()) return;
+    setBusy(true);
+    setError('');
+    try {
+      await setLanguage(lang);
+      location.reload();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="settings-block" aria-labelledby="s-language">
+      <h2 id="s-language">{t('settings.language')}</h2>
+      <p className="hint">{t('settings.languageHint')}</p>
+      <select aria-labelledby="s-language" value={getLang()} disabled={busy} onChange={(e) => void change(e.target.value as Lang)}>
+        {LANGS.map((lang) => (
+          <option key={lang} value={lang} lang={lang}>
+            {LANG_NAMES[lang]}
+          </option>
+        ))}
+      </select>
+      {error && (
+        <p className="message error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -758,12 +794,12 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
   return (
     <div className="home settings">
       <button className="settings-back" onClick={onBack}>
-        ← Retour
+        {t('common.back')}
       </button>
       <header className="home-hero">
         <div>
-          <h1>Réglages</h1>
-          <p className="home-lead">Connexions et mises à jour de l’app.</p>
+          <h1>{t('settings.title')}</h1>
+          <p className="home-lead">{t('settings.lead')}</p>
         </div>
       </header>
       {error && (
@@ -777,42 +813,40 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
           <a className="settings-block account-summary" href={ACCOUNT_HASH}>
             <Avatar account={account} />
             <span className="account-summary-text">
-              <strong>{connected ? account.email : 'Pas connecté'}</strong>
-              <small>{connected ? `${tierLabel(account)} · solde, recharges et abonnement` : 'Connexion ou création de compte'}</small>
+              <strong>{connected ? account.email : t('settings.notConnected')}</strong>
+              <small>{connected ? t('settings.summary', { tier: tierLabel(account) }) : t('settings.signinOrCreate')}</small>
             </span>
             <span className="account-summary-go" aria-hidden="true">
               →
             </span>
           </a>
+          <LanguageSection />
           <GithubSection tier={account?.tier} />
           <section className="settings-block" aria-labelledby="s-figma">
             <h2 id="s-figma" className="with-mark">
               <FigmaMark size={18} />
-              Plugin Figma
+              {t('settings.figma')}
             </h2>
-            <p className="hint">
-              Le plugin transfère la version acceptée dans le fichier Figma et renvoie les composants ici. Le code
-              d’appairage est dans le bouton Figma de chaque projet.
-            </p>
-            <p>{on(settings.services.plugin, 'Prêt à être appairé', 'Fermé')}</p>
+            <p className="hint">{t('settings.figmaHint')}</p>
+            <p>{on(settings.services.plugin, t('settings.figmaReady'), t('settings.figmaClosed'))}</p>
           </section>
           <section className="settings-block" aria-labelledby="s-update">
-            <h2 id="s-update">Mises à jour</h2>
+            <h2 id="s-update">{t('settings.updates')}</h2>
             {status === 'ready' ? (
               <div className="form-actions">
                 <button className="primary" disabled={busy} onClick={() => void act('install-update')}>
-                  Redémarrer pour installer la version {settings.update?.available ?? ''}
+                  {t('settings.restart', { version: settings.update?.available ?? '' })}
                 </button>
               </div>
             ) : (
               <>
                 <p className="hint" aria-live="polite">
-                  Version <span className="mono">{settings.app.version}</span> · {updateLabel(settings.update)}
+                  {t('settings.version')} <span className="mono">{settings.app.version}</span> · {updateLabel(settings.update)}
                 </p>
                 {canUpdate && (
                   <div className="form-actions">
                     <button disabled={busy || status === 'checking' || status === 'downloading'} onClick={() => void act('check-update')}>
-                      Rechercher une mise à jour
+                      {t('settings.checkUpdate')}
                     </button>
                   </div>
                 )}
@@ -821,35 +855,35 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
           </section>
           {/* Pour le support et les cas rares : replié. */}
           <details className="settings-block details">
-            <summary>Avancé</summary>
+            <summary>{t('settings.advanced')}</summary>
             <dl>
-              <dt>Version</dt>
+              <dt>{t('settings.version')}</dt>
               <dd className="mono">
                 {settings.app.name} {settings.app.version}
-                {settings.update ? ` (canal ${settings.update.channel})` : ''}
+                {settings.update ? t('settings.channel', { channel: settings.update.channel }) : ''}
               </dd>
-              <dt>Dossier des projets</dt>
-              <dd className="mono">{settings.projects ?? 'Instance fixe : un seul projet'}</dd>
-              <dt>Lenny (assistant) et Mur des DA</dt>
+              <dt>{t('settings.projectsFolder')}</dt>
+              <dd className="mono">{settings.projects ?? t('settings.singleInstance')}</dd>
+              <dt>{t('settings.assistant')}</dt>
               <dd>
-                {on(settings.services.assistant, 'Actif', connected && account?.online === false ? 'Serveur injoignable' : 'Indisponible')}
+                {on(settings.services.assistant, t('settings.active'), connected && account?.online === false ? t('settings.serverDown') : t('settings.unavailable'))}
                 {!settings.services.assistant && (
                   <small className="hint">
                     {' '}
-                    {connected ? 'Ils reviennent dès que le serveur DS-Studio répond.' : 'Se connecter à votre compte DS-Studio (page Compte).'}
+                    {connected ? t('settings.assistantBack') : t('settings.assistantSignin')}
                   </small>
                 )}
               </dd>
-              <dt>Site en direct</dt>
-              <dd>{on(settings.services.relay, 'Relais actif', 'Relais arrêté')}</dd>
-              <dt>Pull request GitHub</dt>
-              <dd>{on(settings.services.github, 'Par la connexion GitHub', 'GitHub non connecté')}</dd>
+              <dt>{t('settings.liveSite')}</dt>
+              <dd>{on(settings.services.relay, t('settings.relayOn'), t('settings.relayOff'))}</dd>
+              <dt>{t('settings.pr')}</dt>
+              <dd>{on(settings.services.github, t('settings.prOn'), t('settings.prOff'))}</dd>
             </dl>
-            <p className="hint">Vos projets restent sur cet ordinateur. Rien n’est envoyé ailleurs sans votre action.</p>
+            <p className="hint">{t('settings.privacy')}</p>
             {settings.desktop && settings.projects && (
               <div className="form-actions">
                 <button disabled={busy} onClick={() => void act('choose-projects')}>
-                  Changer de dossier…
+                  {t('settings.changeFolder')}
                 </button>
               </div>
             )}

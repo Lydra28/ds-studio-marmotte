@@ -9,6 +9,8 @@ import { acquireLease } from '../../scripts/runtime.mjs';
 import { desktopReady, onDesktopStop } from './desktop.js';
 import { AccountClient } from './account.js';
 import { GithubAuth } from './github-auth.js';
+import { openLang } from './lang.js';
+import { getLang, t } from '../shared/i18n.js';
 
 // L'app Electron donne la racine (serveur compilé en un seul fichier) et le
 // chemin du `.env` (dans les réglages de l'utilisateur, jamais dans l'exe).
@@ -52,16 +54,22 @@ async function licensePublicKey() {
       /* pas ici */
     }
   }
-  throw new Error('clé publique de licence introuvable (server/license-public.pem) : paquet incomplet.');
+  throw new Error(t('server.index.noLicenseKey'));
 }
 const port = Number(process.env.PORT ?? 4310);
 let lease: Awaited<ReturnType<typeof acquireLease>> | undefined;
+// Sortie « déjà utilisé » (port ou dossier verrouillé), lue par desktop/main.mjs
+// à la place du texte de l'erreur, qui suit la langue.
+const EXIT_BUSY = 3;
 try {
+  // Langue de l'interface : même dossier que la session du compte ; posée
+  // d'abord, les erreurs de démarrage s'affichent dans l'app (desktop/main.mjs).
+  const lang = await openLang(process.env.DS_STUDIO_SETTINGS_DIR ? path.resolve(process.env.DS_STUDIO_SETTINGS_DIR) : directory);
   if (!Number.isInteger(port) || port < 1024 || port > 65535)
-    throw new Error('PORT doit être un entier entre 1024 et 65535.');
+    throw new Error(t('server.index.badPort'));
   await fs.mkdir(directory, { recursive: true, mode: 0o700 });
   if ((await fs.lstat(directory)).isSymbolicLink())
-    throw new Error('Dossier de données symbolique refusé.');
+    throw new Error(t('server.store.symlinkDir'));
   lease = await acquireLease(directory, 'server', { root, directory, port });
   // Compte DS-Studio (lot 3) : session dans le dossier des réglages de l'app
   // (DS_STUDIO_SETTINGS_DIR), sinon dans les données locales ; serveur de
@@ -123,6 +131,7 @@ try {
     pluginCode: await loadPluginCode(directory),
     account,
     githubAuth,
+    lang,
     settings: {
       version: process.env.DS_STUDIO_APP_VERSION || pkg.version || '0.0.0',
       appName: process.env.DS_STUDIO_APP_NAME || 'DS-Studio',
@@ -140,7 +149,7 @@ try {
     app.server.listen(port, '127.0.0.1', () => resolve());
   });
   console.log(
-    `DS-Studio · ${label} · http://127.0.0.1:${port}\nMode manuel autonome · Figma non connecté · Ctrl+C pour fermer.`,
+    `DS-Studio · ${label} · http://127.0.0.1:${port}\nMode manuel autonome · Figma non connecté · Ctrl+C pour fermer.`, // i18n-ignore : terminal du développeur
   );
   onDesktopStop(() => void stop());
   desktopReady(port);
@@ -148,11 +157,10 @@ try {
   process.once('SIGTERM', stop);
 } catch (e) {
   if (lease) await lease.release().catch(() => {});
-  console.error(
-    'DS-Studio : ' +
-      ((e as NodeJS.ErrnoException).code === 'EADDRINUSE'
-        ? 'port occupé : fermer l’autre serveur ou définir PORT.'
-        : (e as Error).message),
-  );
-  process.exit(1);
+  const code = (e as NodeJS.ErrnoException).code;
+  const busy = code === 'EADDRINUSE' || code === 'DS_LOCKED';
+  // Messages de scripts/runtime.mjs (sans i18n) : gardés tels quels en français.
+  const locked = code === 'DS_LOCKED' && getLang() !== 'fr';
+  console.error('DS-Studio : ' + (code === 'EADDRINUSE' ? t('server.index.portBusy') : locked ? t('server.index.locked') : (e as Error).message));
+  process.exit(busy ? EXIT_BUSY : 1);
 }

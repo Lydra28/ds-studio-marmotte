@@ -5,6 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { askSchema } from '../app/server/assistant.js';
+import { frenchIn } from './french-words.js';
 
 // Code du plugin (figma-plugin/code.js) exécuté contre un faux Figma réduit à
 // ce qu'utilisent le transfert et la remise à zéro (sans composant).
@@ -271,4 +272,138 @@ test('plugin : fichier lié à la main, le reçu de transfert ne vaut que si DS-
   f.collection('Primitives').setPluginData('dsStudio', '1');
   assert.equal((await f.send({ type: 'check', collections: names, page: PAGE, known: true })).foreign, null);
   assert.equal((await f.send({ type: 'transfer', payload, known: true })).type, 'transferred');
+});
+
+// Version anglaise (lot 6) : interface et messages de code.js dans la langue
+// de l'atelier une fois relié (en-tête X-DS-Lang), sinon celle de Figma.
+// ui.html exécuté contre un faux DOM réduit à ce qu'il touche au chargement.
+type Reply = { status: number; lang?: string; body: unknown };
+async function loadUi(language: string, respond: Reply | ((url: string) => Reply)) {
+  const html = await readFile(path.join(root, 'figma-plugin/ui.html'), 'utf8');
+  const script = /<script>([\s\S]*?)<\/script>/.exec(html)![1];
+  const els = new Map<string, any>();
+  const el = (attrs: Record<string, string> = {}) => ({ textContent: '', innerHTML: '', placeholder: '', value: '', hidden: false, disabled: false, checked: false, dataset: attrs, scrollIntoView() {}, requestSubmit() {} });
+  els.set('main', { ...el(), hidden: true });
+  const tagged = [...html.matchAll(/data-i18n(-placeholder)?="([^"]+)"/g)].map((m) =>
+    el(m[1] ? { i18nPlaceholder: m[2] } : { i18n: m[2] }),
+  );
+  const posted: any[] = [];
+  const ctx: any = {
+    navigator: { language },
+    parent: { postMessage: (m: any) => posted.push(JSON.parse(JSON.stringify(m.pluginMessage))) }, // copie hors du contexte vm
+    document: {
+      documentElement: { lang: '' },
+      getElementById: (id: string) => els.get(id) ?? (els.set(id, el()), els.get(id)),
+      querySelectorAll: (sel: string) =>
+        sel === '[data-i18n]' ? tagged.filter((e) => e.dataset.i18n) : sel === '[data-i18n-placeholder]' ? tagged.filter((e) => e.dataset.i18nPlaceholder) : [],
+    },
+    fetch: async (url: string) => {
+      const r = typeof respond === 'function' ? respond(url) : respond;
+      return {
+        ok: r.status < 400,
+        status: r.status,
+        headers: { get: (h: string) => (h.toLowerCase() === 'x-ds-lang' ? r.lang ?? null : null) },
+        json: async () => r.body,
+      };
+    },
+  };
+  vm.runInNewContext(script, ctx);
+  const text = (key: string) => tagged.find((e) => e.dataset.i18n === key)!.textContent;
+  const connect = () => ctx.document.getElementById('connect').onsubmit({ preventDefault() {} });
+  const message = (pluginMessage: unknown) => ctx.onmessage({ data: { pluginMessage } });
+  return { ctx, posted, text, connect, message, $: (id: string) => ctx.document.getElementById(id), error: () => ctx.document.getElementById('error').textContent };
+}
+
+test('interface du plugin : langue de Figma avant connexion, puis celle de l’atelier', async () => {
+  const fr = await loadUi('fr-FR', { status: 401, body: { error: 'x' } });
+  assert.equal(fr.text('ui.connect'), 'Connecter');
+  assert.equal(fr.ctx.document.documentElement.lang, 'fr');
+  assert.deepEqual(fr.posted[0], { type: 'lang', lang: 'fr' }); // code.js prévenu avant init
+  assert.deepEqual(fr.posted[1], { type: 'init' });
+  const en = await loadUi('en-US', { status: 401, body: { error: 'x' } });
+  assert.equal(en.text('ui.connect'), 'Connect');
+  assert.equal(en.text('ask.send'), 'Ask');
+  assert.equal(await loadUi('de', { status: 401, body: {} }).then((u) => u.text('ui.connect')), 'Connect');
+  // Figma en français, atelier en anglais : tout passe en anglais, code.js aussi.
+  const toEn = await loadUi('fr-FR', { status: 401, lang: 'en', body: { error: 'Invalid pairing code.' } });
+  await toEn.connect();
+  assert.equal(toEn.text('ui.connect'), 'Connect');
+  assert.equal(toEn.error(), 'Refused by the app: Invalid pairing code.');
+  assert.deepEqual(toEn.posted.at(-1), { type: 'lang', lang: 'en' });
+  // Figma en anglais, atelier en français : retour au français.
+  const toFr = await loadUi('en-GB', { status: 401, lang: 'fr', body: { error: 'Code refusé.' } });
+  await toFr.connect();
+  assert.equal(toFr.text('ui.connect'), 'Connecter');
+  assert.equal(toFr.error(), 'Refusé par l’atelier : Code refusé.');
+  // Atelier d'avant la version anglaise (sans en-tête) : la langue de Figma reste.
+  const old = await loadUi('en-US', { status: 401, body: { error: 'Code invalide.' } });
+  await old.connect();
+  assert.equal(old.text('ui.connect'), 'Connect');
+});
+
+test('plugin : messages de code.js dans la langue de l’interface, noms écrits dans Figma inchangés', async () => {
+  const f = await load();
+  f.figma.fileKey = KEY;
+  assert.match((await f.send({ type: 'link-file', fileKey: 'x' })).message, /^Figma fournit déjà la clé/);
+  await f.figma.ui.onmessage({ type: 'lang', lang: 'en' });
+  assert.equal((await f.send({ type: 'link-file', fileKey: 'x' })).message, 'Figma already provides this file’s key: no link needed.');
+  await f.figma.ui.onmessage({ type: 'lang', lang: 'de' }); // langue inconnue ignorée
+  assert.match((await f.send({ type: 'link-file', fileKey: 'x' })).message, /^Figma already/);
+  // Transfert en anglais : collections et page sous leurs noms d'origine (relus par l'atelier).
+  await f.send({ type: 'transfer', payload, known: null });
+  assert.deepEqual(f.collections.map((c: any) => c.name).sort(), ['Primitives', 'Tokens', 'Typography']);
+  assert.ok(f.pages.some((p: any) => p.name === PAGE));
+});
+
+// Projet relié, version acceptée et déjà transférée, remise à zéro préparée :
+// tout ce que dessine loadProject (pluriels, date, plan) en anglais, puis
+// bascule de langue en cours de session (atelier relancé dans l'autre langue).
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+};
+const strip = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&\w+;/g, ' ');
+test('interface du plugin : projet relié dessiné sans français, puis bascule de langue en cours de session', async () => {
+  let lang = 'en';
+  const project = { slug: 'demo', name: 'Demo', version: 3, assistant: true, known: true, figma: { fileKey: KEY, page: PAGE } };
+  const payload = {
+    revision: 3, hash: 'abcdef0123456789', acceptedAt: '2026-12-01T10:00:00Z', findings: 2,
+    collections: [{ name: 'Primitives', modes: ['default'], variables: [1] }, { name: 'Tokens', modes: ['light', 'dark'], variables: [1, 2, 3] }],
+    components: [{ name: 'Button', status: 'figma' }],
+    target: { fileKey: KEY, page: PAGE },
+    transferred: { hash: 'abcdef0123456789', date: '2026-12-01T11:00:00Z' },
+  };
+  const ui = await loadUi('fr-FR', (url) => ({ status: 200, lang, body: url.includes('/payload') ? payload : [project] }));
+  await ui.message({ type: 'init', file: { key: KEY, name: 'Demo file', native: true }, settings: {} });
+  await ui.connect();
+  await settle();
+  const details = () => strip(ui.$('details').innerHTML);
+  assert.match(details(), /Send v3 again/);
+  assert.match(details(), /2 issues/);
+  assert.match(details(), /Tokens: 3 variables · light \/ dark/);
+  assert.match(details(), /Primitives: 1 variable · default/);
+  assert.match(details(), /Already sent on 01\/12\/2026/);
+  assert.equal(ui.$('status').textContent, 'Connected · 1 project');
+  await ui.message({ type: 'reset-plan', plan: { collections: [{ name: 'Tokens', variables: 3 }], page: { name: PAGE, layers: 1 }, onlyPage: false, components: ['Button'], elsewhere: 2 } });
+  const plan = strip(ui.$('reset-zone').innerHTML);
+  assert.match(plan, /“Tokens” collection: 3 variables/);
+  assert.match(plan, /1 layer, including Button/);
+  assert.match(plan, /2 instances placed on other pages will remain/);
+  for (const [name, text] of [['details', details()], ['reset-zone', plan]])
+    assert.ok(!frenchIn(text.replaceAll(PAGE, '')), `${name} : français restant : ${text}`);
+  // L'atelier repart en français : au prochain appel, tout repasse en français, message périmé retiré.
+  lang = 'fr';
+  ui.posted.length = 0;
+  await ui.message({ type: 'file', file: { key: KEY, name: 'Demo file', native: true } });
+  await settle();
+  assert.match(details(), /Transférer v3 à nouveau/);
+  assert.match(details(), /2 écarts/);
+  assert.match(details(), /Fichier ouvert/); // texte écrit avant l’appel : redessiné par le dernier appel seul
+  assert.equal(ui.text('ui.connect'), 'Connecter');
+  assert.equal(ui.$('status').textContent, '');
+  assert.deepEqual(ui.posted.filter((m) => m.type === 'lang'), [{ type: 'lang', lang: 'fr' }]);
+  // Une seule bascule, pas de boucle d'appels : un nouveau tour reste stable.
+  const before = ui.$('details').innerHTML;
+  await ui.message({ type: 'file', file: { key: KEY, name: 'Demo file', native: true } });
+  await settle();
+  assert.equal(ui.$('details').innerHTML, before);
 });

@@ -32,6 +32,8 @@ const child = spawn(
     env: {
       ...process.env,
       PORT: '4318',
+      // Textes vérifiés en français ; le test « langue » passe en anglais et revient.
+      DS_STUDIO_LANG: 'fr',
       DS_STUDIO_API_URL: `http://127.0.0.1:${fakePort}`,
       DS_STUDIO_LICENSE_KEY_FILE: keyFile,
       // Plan GitHub (G1, G5) : connexion, lecture du dépôt et PR contre le faux GitHub du faux serveur.

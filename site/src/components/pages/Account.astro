@@ -1,0 +1,133 @@
+---
+// Page Compte, commune aux deux langues (pages/compte.astro,
+// pages/en/account/index.astro) ; textes du script dans scripts/compte.ts.
+import Base from '../../layouts/Base.astro';
+import OAuthButtons from '../OAuthButtons.astro';
+import { API } from '../../lib/site';
+import { ANCHORS, langOfPath, pathFor, t } from '../../lib/i18n';
+
+const lang = langOfPath(Astro.url.pathname);
+// Liens dans une phrase du dictionnaire (texte du site, sûr).
+const link = (href: string, text: string) => `<a href="${href}">${text}</a>`;
+const terms = link(pathFor(lang, '/cgv/'), t(lang, 'site.account.acceptTerms'));
+const privacy = link(pathFor(lang, '/confidentialite/'), t(lang, 'site.account.acceptPrivacy'));
+const withdrawalId = ANCHORS.withdrawal[lang];
+---
+
+<Base title={t(lang, 'site.nav.account')} description={t(lang, 'site.account.description')}>
+  <div class="page-head">
+    <h1>{t(lang, 'site.nav.account')}</h1>
+  </div>
+  <div class="account" data-api={API}>
+    <p class="message" data-message role="status" aria-live="polite" hidden></p>
+
+    <div data-out>
+      <p class="muted">{t(lang, 'site.account.intro')}</p>
+      <div class="tabs" role="group" aria-label={t(lang, 'site.account.tabs')}>
+        <button type="button" data-tab="login">{t(lang, 'site.account.login')}</button>
+        <button type="button" data-tab="signup">{t(lang, 'site.account.signup')}</button>
+        <button type="button" data-tab="forgot">{t(lang, 'site.account.forgot')}</button>
+      </div>
+
+      <div data-pane="login">
+        <form data-form="login">
+          <label>{t(lang, 'site.account.email')}<input name="email" type="email" autocomplete="email" required /></label>
+          <label
+            >{t(lang, 'site.account.password')}<input name="password" type="password" autocomplete="current-password" required
+            /></label
+          >
+          <button class="primary" type="submit">{t(lang, 'site.account.login')}</button>
+        </form>
+        <OAuthButtons />
+      </div>
+
+      <div data-pane="signup" hidden>
+        <form data-form="signup">
+          <label>{t(lang, 'site.account.email')}<input name="email" type="email" autocomplete="email" required /></label>
+          <label
+            >{t(lang, 'site.account.passwordNew')}<input
+              name="password"
+              type="password"
+              autocomplete="new-password"
+              minlength="10"
+              required
+            /></label
+          >
+          <p class="muted" set:html={t(lang, 'site.account.accept', { terms, privacy })} />
+          <button class="primary" type="submit">{t(lang, 'site.account.submitSignup')}</button>
+        </form>
+        <OAuthButtons />
+        <h2>{t(lang, 'site.account.lostMail')}</h2>
+        <form data-form="resend">
+          <label>{t(lang, 'site.account.email')}<input name="email" type="email" autocomplete="email" required /></label>
+          <button type="submit">{t(lang, 'site.account.resend')}</button>
+        </form>
+      </div>
+
+      <div data-pane="forgot" hidden>
+        <form data-form="forgot">
+          <label>{t(lang, 'site.account.email')}<input name="email" type="email" autocomplete="email" required /></label>
+          <button type="submit">{t(lang, 'site.account.getCode')}</button>
+        </form>
+        <h2>{t(lang, 'site.account.newPasswordTitle')}</h2>
+        <form data-form="reset">
+          <label>{t(lang, 'site.account.code')}<input name="token" autocomplete="one-time-code" required /></label>
+          <label
+            >{t(lang, 'site.account.newPassword')}<input
+              name="password"
+              type="password"
+              autocomplete="new-password"
+              minlength="10"
+              required
+            /></label
+          >
+          <button type="submit">{t(lang, 'site.account.changePassword')}</button>
+        </form>
+      </div>
+    </div>
+
+    <div data-in hidden>
+      <dl class="facts">
+        <dt>{t(lang, 'site.account.factEmail')}</dt>
+        <dd data-email></dd>
+        <dt>{t(lang, 'site.account.factTier')}</dt>
+        <dd data-tier></dd>
+        <dt>{t(lang, 'site.prices.credits')}</dt>
+        <dd data-credit></dd>
+        <dt data-included-row>{t(lang, 'site.account.factIncluded')}</dt>
+        <dd data-included-row><span data-included></span></dd>
+        <dt data-sub-row>{t(lang, 'site.account.factSub')}</dt>
+        <dd data-sub-row><span data-sub></span></dd>
+      </dl>
+      <h2>{t(lang, 'site.prices.credits.cta')}</h2>
+      <div class="actions" data-packs></div>
+      <div class="actions">
+        <button class="primary" type="button" data-pro>{t(lang, 'site.common.upgrade')}</button>
+        <button type="button" data-portal>{t(lang, 'site.account.portal')}</button>
+        <button type="button" data-logout>{t(lang, 'site.account.logout')}</button>
+      </div>
+      <p class="muted">{t(lang, 'site.account.stripe')}</p>
+
+      <section id={withdrawalId} aria-labelledby={`${withdrawalId}-titre`}>
+        <h2 id={`${withdrawalId}-titre`}>{t(lang, 'site.account.withdrawal')}</h2>
+        <p class="muted" set:html={t(lang, 'site.account.withdrawalIntro', { terms })} />
+        <ul class="purchases" data-purchases></ul>
+        <p class="muted" data-no-purchase hidden>{t(lang, 'site.account.noPurchase')}</p>
+        <form data-form="withdraw" hidden>
+          <p><strong>{t(lang, 'site.account.contract')}</strong> <span data-w-label></span></p>
+          <p data-w-refund></p>
+          <label>{t(lang, 'site.account.name')}<input name="name" autocomplete="name" minlength="2" maxlength="120" required /></label>
+          <p class="muted" set:html={t(lang, 'site.account.ackTo', { email: '<span data-w-email></span>' })} />
+          <div class="actions">
+            <button class="primary" type="submit">{t(lang, 'site.account.confirmWithdraw')}</button>
+            <button type="button" data-w-cancel>{t(lang, 'site.account.cancel')}</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import '../../scripts/compte.ts';
+</script>

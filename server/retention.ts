@@ -11,6 +11,7 @@
 import { addCredits } from './credits.js';
 import type { Db, Tx } from './db.js';
 import type { Mailer } from './mail.js';
+import { longDate, sitePath, tr, type Lang } from './i18n.js';
 
 export const RETENTION = {
   /** Compte jamais confirmé : supprimé après ce délai. */
@@ -79,9 +80,9 @@ export async function deleteAccount(db: Db, accountId: string, now: Date): Promi
   return db.transaction(async (tx) => {
     const { rows } = await tx.query<StateRow>(STATE_SQL + ' FOR UPDATE', [accountId]);
     const r = rows[0];
-    if (!r) return { ok: false, error: 'Compte introuvable.' };
-    if (r.deleted) return { ok: false, error: 'Compte déjà supprimé.' };
-    if (r.active) return { ok: false, error: 'Abonnement Stripe en cours : le résilier d’abord (tableau de bord Stripe, résiliation immédiate).' };
+    if (!r) return { ok: false, error: 'Compte introuvable.' }; // i18n-ignore : CLI et admin:ui
+    if (r.deleted) return { ok: false, error: 'Compte déjà supprimé.' }; // i18n-ignore : CLI et admin:ui
+    if (r.active) return { ok: false, error: 'Abonnement Stripe en cours : le résilier d’abord (tableau de bord Stripe, résiliation immédiate).' }; // i18n-ignore : CLI et admin:ui
     const credit = Number(r.credit_cents);
     if (!r.purchased) {
       // Rien d'acheté : aucune pièce comptable à garder, tout part (cascade).
@@ -121,8 +122,8 @@ export interface PurgeReport {
 }
 
 export const formatPurge = (r: PurgeReport) =>
-  `${r.unverified} compte(s) non confirmé(s), ${r.warned} avertissement(s), ${r.inactive} compte(s) inactif(s), ` +
-  `${r.sessions} session(s), ${r.emailTokens} jeton(s) de mail, ${r.appLinks} code(s) de l’app, ${r.usageRolledUp} appel(s) résumé(s), ${r.ledgerExpired} ligne(s) de plus de 10 ans` +
+  `${r.unverified} compte(s) non confirmé(s), ${r.warned} avertissement(s), ${r.inactive} compte(s) inactif(s), ` + // i18n-ignore : journal
+  `${r.sessions} session(s), ${r.emailTokens} jeton(s) de mail, ${r.appLinks} code(s) de l’app, ${r.usageRolledUp} appel(s) résumé(s), ${r.ledgerExpired} ligne(s) de plus de 10 ans` + // i18n-ignore : journal
   (r.errors.length ? ` ; ${r.errors.length} erreur(s) : ${r.errors.join(' | ')}` : '');
 
 /**
@@ -150,7 +151,7 @@ export async function purge(db: Db, mailer: Mailer, now: Date, siteUrl?: string)
     return n;
   };
 
-  await step('comptes non confirmés', async () => {
+  await step('comptes non confirmés', async () => { // i18n-ignore : journal
     report.unverified = await remove(
       await ids(`SELECT id FROM accounts a WHERE deleted_at IS NULL AND email_verified_at IS NULL AND created_at < $1 AND NOT ${PROTECTED}`, [
         minusDays(now, RETENTION.unverifiedDays),
@@ -160,24 +161,24 @@ export async function purge(db: Db, mailer: Mailer, now: Date, siteUrl?: string)
 
   await step('avertissements', async () => {
     const deadline = new Date(now.getTime() + RETENTION.warningDays * DAY);
-    const { rows } = await db.query<{ id: string; email: string }>(
-      `SELECT id, email FROM accounts a
+    // Mail dans la langue du compte.
+    const { rows } = await db.query<{ id: string; email: string; lang: Lang }>(
+      `SELECT id, email, lang FROM accounts a
         WHERE deleted_at IS NULL AND email_verified_at IS NOT NULL AND inactivity_warned_at IS NULL
           AND last_active_at < $1 AND NOT ${PROTECTED}
         ORDER BY last_active_at LIMIT 200`,
       [minusYears(deadline, RETENTION.inactiveYears)],
     );
-    const date = deadline.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-    const where = siteUrl ? `dans l’application DS-Studio ou sur ${siteUrl}/compte/` : 'dans l’application DS-Studio';
     for (const a of rows) {
       try {
+        const lang = a.lang;
+        const where = siteUrl
+          ? tr(lang, 'mail.inactive.whereSite', { url: `${siteUrl}${sitePath(lang, '/compte/')}` })
+          : tr(lang, 'mail.inactive.whereApp');
         await mailer.send({
           to: a.email,
-          subject: 'DS-Studio : votre compte sera supprimé dans 30 jours',
-          text:
-            `Bonjour,\n\nVous ne vous êtes pas connecté à votre compte DS-Studio depuis ${RETENTION.inactiveYears} ans. ` +
-            `Sans connexion d’ici le ${date}, il sera supprimé avec son historique d’usage.\n\n` +
-            `Pour le garder, il suffit de vous connecter ${where}.\n\nVos projets restent sur votre poste : ils ne sont pas concernés.`,
+          subject: tr(lang, 'mail.inactive.subject'),
+          text: tr(lang, 'mail.inactive.body', { years: RETENTION.inactiveYears, date: longDate(deadline, lang, 'UTC'), where }),
         });
         await db.query('UPDATE accounts SET inactivity_warned_at = $2 WHERE id = $1', [a.id, now]);
         report.warned++;
@@ -205,7 +206,7 @@ export async function purge(db: Db, mailer: Mailer, now: Date, siteUrl?: string)
     report.emailTokens = (await db.query('DELETE FROM email_tokens WHERE expires_at < $1 RETURNING 1', [minusDays(now, RETENTION.emailTokenDays)])).rows.length;
   });
 
-  await step('codes de l’app', async () => {
+  await step('codes de l’app', async () => { // i18n-ignore : journal
     report.appLinks = (await db.query('DELETE FROM app_links WHERE expires_at < $1 RETURNING 1', [minusDays(now, RETENTION.appLinkDays)])).rows.length;
   });
 

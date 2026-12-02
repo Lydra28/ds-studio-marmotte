@@ -3,7 +3,10 @@ import Base from '../layouts/Base.astro';
 import HeroMotion from '../components/HeroMotion.astro';
 import Playground from '../components/Playground.astro';
 import PixelIcon from '../components/PixelIcon.astro';
-import { DOWNLOADS, INSTALLERS, euros, loadCatalog } from '../lib/site';
+import { DOWNLOADS, INSTALLERS, loadCatalog } from '../lib/site';
+import { eur } from '../lib/i18n';
+
+const euros = (cents: number) => eur('fr', cents);
 
 // Reste de l'accueil (cadrage/2026-11-14-cadrage-site.md, lot 3) : ce que
 // fait l'app pour chaque métier, puis téléchargement et abonnement, en

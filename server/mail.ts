@@ -21,7 +21,7 @@ export function resendMailer(apiKey: string, from: string, fetchImpl: typeof fet
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { message?: string };
-        throw new Error(`Resend a refusé l'envoi (${res.status})${body.message ? ' : ' + body.message : ''}`);
+        throw new Error(`Resend a refusé l'envoi (${res.status})${body.message ? ' : ' + body.message : ''}`); // i18n-ignore : erreur interne
       }
     },
   };
@@ -40,7 +40,7 @@ export function memoryMailer(): Mailer & { sent: Mail[] } {
 export function consoleMailer(): Mailer {
   return {
     async send(mail) {
-      console.log(`[mail non envoyé, pas de RESEND_API_KEY] à ${mail.to} · ${mail.subject}\n${mail.text}`);
+      console.log(`[mail non envoyé, pas de RESEND_API_KEY] à ${mail.to} · ${mail.subject}\n${mail.text}`); // i18n-ignore : journal
     },
   };
 }

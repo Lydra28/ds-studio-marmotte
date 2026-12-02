@@ -5,6 +5,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { atomicWrite, readPrivate } from './files.js';
 import { StudioError } from './store.js';
+import { getLang, t } from '../shared/i18n.js';
 import type { Registry } from './registry.js';
 import { listVersions } from './versions.js';
 import { buildFigmaPayload } from './figma-payload.js';
@@ -119,18 +120,18 @@ async function knownFile(dir: string, fileKey: string | undefined) {
 
 async function readBody(req: http.IncomingMessage, limit: number) {
   if (!req.headers['content-type']?.startsWith('application/json'))
-    throw new StudioError('JSON requis.', 415);
+    throw new StudioError(t('server.http.jsonRequired'), 415);
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > limit) throw new StudioError('Requête trop volumineuse.', 413);
+    if (size > limit) throw new StudioError(t('server.http.tooLarge'), 413);
     chunks.push(chunk);
   }
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
   } catch {
-    throw new StudioError('JSON invalide.');
+    throw new StudioError(t('server.http.jsonInvalid'));
   }
 }
 
@@ -143,6 +144,13 @@ export async function handlePlugin(
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-DS-Plugin, X-DS-Plugin-Contract');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  // Langue de l'atelier (version anglaise, lot 6) : le plugin s'affiche dans
+  // la même. En-tête de réponse seulement, lisible par le plugin grâce à
+  // Expose-Headers ; aucun nouvel en-tête de requête (un atelier plus ancien
+  // refuserait la pré-requête CORS), donc contrat inchangé. Les erreurs de
+  // ces routes sont déjà dans cette langue (une seule par processus).
+  res.setHeader('Access-Control-Expose-Headers', 'X-DS-Lang');
+  res.setHeader('X-DS-Lang', getLang());
   // Figma (site public) vers 127.0.0.1 : accès au réseau privé à autoriser explicitement.
   res.setHeader('Access-Control-Allow-Private-Network', 'true');
   res.setHeader('Access-Control-Max-Age', '600');
@@ -151,21 +159,21 @@ export async function handlePlugin(
     res.end();
     return;
   }
-  if (!ctx.code) throw new StudioError('Plugin Figma désactivé pour ce serveur.', 404);
+  if (!ctx.code) throw new StudioError(t('server.plugin.disabled'), 404);
   const given = Buffer.from(String(req.headers['x-ds-plugin'] ?? ''));
   const expected = Buffer.from(ctx.code);
   if (given.length !== expected.length || !timingSafeEqual(given, expected))
-    throw new StudioError('Code d’appairage invalide : recopier celui affiché dans l’atelier (bouton Figma).', 401);
+    throw new StudioError(t('server.plugin.badCode'), 401);
   // Contrat : vérifié après le code (rien n'est dit à qui n'est pas appairé).
   const contract = Number(req.headers['x-ds-plugin-contract'] ?? 1);
   if (!Number.isInteger(contract) || contract < PLUGIN_CONTRACT)
     throw new StudioError(
-      `Plugin DS-Studio trop ancien (contrat v${contract}, l’atelier attend v${PLUGIN_CONTRACT}) : le mettre à jour depuis la Community (Figma → Plugins → DS-Studio), ou réimporter figma-plugin/manifest.json en développement. Rien n’a été modifié.`,
+      t('server.plugin.pluginTooOld', { contract, expected: PLUGIN_CONTRACT }),
       426,
     );
   if (contract > PLUGIN_CONTRACT)
     throw new StudioError(
-      `Atelier DS-Studio trop ancien pour ce plugin (contrat v${contract}, l’atelier connaît v${PLUGIN_CONTRACT}) : mettre à jour DS-Studio (Réglages → Rechercher une mise à jour). Rien n’a été modifié.`,
+      t('server.plugin.appTooOld', { contract, expected: PLUGIN_CONTRACT }),
       426,
     );
 
@@ -175,7 +183,7 @@ export async function handlePlugin(
   // Une cible qui change après acceptation reste refusée plus bas.
   const latest = async (dir: string, config: Config) => {
     const [last] = await listVersions(dir);
-    if (!last) throw new StudioError('Aucune version acceptée : accepter une version dans l’atelier.', 409);
+    if (!last) throw new StudioError(t('server.plugin.noVersion'), 409);
     const raw = JSON.parse(await readPrivate(path.join(dir, 'versions', last.file)));
     return { last, raw: raw.target == null && config.figma ? { ...raw, target: config.figma } : raw };
   };
@@ -205,7 +213,7 @@ export async function handlePlugin(
     const { last, raw } = await latest(dir, config);
     const payload = buildFigmaPayload(raw);
     if (payload.target?.fileKey !== config.figma?.fileKey)
-      throw new StudioError('La cible Figma de la version ne correspond plus à celle du projet : transfert refusé.', 409);
+      throw new StudioError(t('server.plugin.targetChanged'), 409);
     let transferred: unknown = null;
     try {
       transferred = JSON.parse(await readPrivate(path.join(dir, 'versions', `v${last.revision}.transfer.json`)));
@@ -222,7 +230,7 @@ export async function handlePlugin(
     const { last, raw } = await latest(dir, config);
     const payload = buildFigmaPayload(raw);
     if (b.revision !== last.revision || b.hash !== payload.hash || b.fileKey !== payload.target?.fileKey)
-      throw new StudioError('Le transfert ne correspond pas à la dernière version acceptée : reçu refusé.', 409);
+      throw new StudioError(t('server.plugin.receiptMismatch'), 409);
     const receipt = { date: new Date().toISOString(), revision: b.revision, hash: b.hash, fileKey: b.fileKey, page: payload.target.page, by: 'plugin', ...b.report };
     await atomicWrite(path.join(dir, 'versions', `v${b.revision}.transfer.json`), JSON.stringify(receipt, null, 2) + '\n');
     return ctx.send(200, receipt);
@@ -234,11 +242,11 @@ export async function handlePlugin(
     const target = await instance();
     const { fileKey } = z.object({ fileKey: fileKeySchema }).strict().parse(await readBody(req, 4_000));
     if (target.config.figma)
-      throw new StudioError(`${target.config.name} a déjà un fichier cible : rien n’a été changé.`, 409);
+      throw new StudioError(t('server.plugin.hasTarget', { name: target.config.name }), 409);
     for (const p of await ctx.registry.list()) {
       const other = await ctx.registry.get(p.slug);
       if (other.config.figma?.fileKey === fileKey)
-        throw new StudioError(`Ce fichier est déjà la cible de ${other.config.name} : rien n’a été changé.`, 409);
+        throw new StudioError(t('server.plugin.otherTarget', { name: other.config.name }), 409);
     }
     const figma = { fileKey, page: 'DS-Studio · Foundations', protectedPages: [] };
     await atomicWrite(path.join(target.dir, 'project.config.json'), JSON.stringify({ ...target.config, figma }, null, 2) + '\n');
@@ -249,7 +257,7 @@ export async function handlePlugin(
     const { dir, config } = await instance();
     const b = resetSchema.parse(await readBody(req, 32_000));
     if (b.fileKey !== config.figma?.fileKey)
-      throw new StudioError('Ce fichier n’est pas la cible du projet : remise à zéro non notée.', 409);
+      throw new StudioError(t('server.plugin.notTarget'), 409);
     const resets = await readResets(dir);
     const entry = { date: new Date().toISOString(), by: 'plugin', ...b };
     await fs.mkdir(path.join(dir, 'versions'), { recursive: true });
@@ -272,5 +280,5 @@ export async function handlePlugin(
     const b = askSchema.parse(await readBody(req, 200_000));
     return ctx.send(200, await assistant.ask(b, { project: (await brief.read()).project, name: config.name, set: store.snapshot().set }));
   }
-  throw new StudioError('Route inconnue.', 404);
+  throw new StudioError(t('server.http.unknownRoute'), 404);
 }

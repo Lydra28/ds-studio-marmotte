@@ -43,7 +43,7 @@ const pem = (value: string) => value.replace(/\\n/g, '\n').trim() + '\n';
 
 export function loadKeys(privatePem: string): LicenseKeys {
   const privateKey = createPrivateKey(pem(privatePem));
-  if (privateKey.asymmetricKeyType !== 'ed25519') throw new Error('LICENSE_PRIVATE_KEY : clé Ed25519 attendue');
+  if (privateKey.asymmetricKeyType !== 'ed25519') throw new Error('LICENSE_PRIVATE_KEY : clé Ed25519 attendue'); // i18n-ignore : erreur interne
   const publicKey = createPublicKey(privateKey);
   return { privateKey, publicKey, publicKeyPem: publicKey.export({ type: 'spki', format: 'pem' }) as string };
 }

@@ -5,6 +5,7 @@ import { exportName } from '../shared/export.js';
 import { scanFile } from '../shared/repo-scan.js';
 import type { Registry } from './registry.js';
 import { planFile, readPlan, type RepoPlan } from './repo-read.js';
+import { getLang, t } from '../shared/i18n.js';
 
 // Relais « Site en direct » : `http://<projet>.localhost:<port>/` sert le site
 // public du projet (config.site.url), en lecture seule, et y ajoute un script
@@ -40,8 +41,8 @@ export const liveScript = (atelier: string) => `(() => {
   bars.id = 'ds-studio-scrollbars';
   bars.textContent = ${JSON.stringify(scrollbarCss)};
   (document.head || document.documentElement).appendChild(bars);
-  // Défilement lié (comparaison côte à côte) : position en fraction de la page,
-  // sans renvoyer l'écho d'un défilement demandé par l'atelier.
+  // Défilement lié (comparaison côte à côte) : position en fraction de la page, // i18n-ignore : commentaire du script injecté
+  // sans renvoyer l'écho d'un défilement demandé par l'atelier. // i18n-ignore : commentaire du script injecté
   let quiet = 0;
   const room = () => Math.max(1, document.documentElement.scrollHeight - innerHeight);
   addEventListener('message', (e) => {
@@ -69,7 +70,7 @@ const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export function errorPage(atelier: string, message: string) {
   const data = JSON.stringify({ type: 'ds-site-error', message }).replace(/</g, '\\u003c');
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Site en direct</title></head>
+  return `<!doctype html><html lang="${getLang()}"><head><meta charset="utf-8"><title>${escapeHtml(t('server.siteRelay.title'))}</title></head>
 <body style="margin:0;padding:48px;background:#0b0b0c;color:#e8e6df;font:28px/1.4 system-ui,sans-serif">
 <p style="max-width:40ch">${escapeHtml(message)}</p>
 <script>parent.postMessage(${data}, ${JSON.stringify(atelier)});</script>
@@ -174,9 +175,9 @@ export function createSiteRelay(registry: Registry, options: { atelier: string; 
     try {
       const port = (server.address() as { port: number }).port;
       const host = /^(brut\.)?([a-z0-9][a-z0-9-]{0,39})\.localhost:(\d+)$/.exec(req.headers.host ?? '');
-      if (!host || Number(host[3]) !== port) return fail(403, 'Hôte refusé : <projet>.localhost attendu.');
+      if (!host || Number(host[3]) !== port) return fail(403, t('server.siteRelay.hostRefused'));
       const raw = !!host[1];
-      if (req.method !== 'GET' && req.method !== 'HEAD') return fail(405, 'Site en lecture seule dans l’atelier.');
+      if (req.method !== 'GET' && req.method !== 'HEAD') return fail(405, t('server.siteRelay.readOnly'));
       const headers = {
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'no-referrer',
@@ -190,10 +191,10 @@ export function createSiteRelay(registry: Registry, options: { atelier: string; 
       }
       const instance = await registry.get(host[2]).catch(() => null);
       const config = instance?.config;
-      if (!instance || !config?.site) return fail(404, 'Pas de site configuré pour ce projet.');
+      if (!instance || !config?.site) return fail(404, t('server.siteRelay.noSite'));
       const origin = new URL(config.site.url).origin;
       const upstream = new URL(path, origin);
-      if (upstream.origin !== origin) return fail(400, 'Adresse hors du site.');
+      if (upstream.origin !== origin) return fail(400, t('server.siteRelay.outside'));
 
       let hit = cache.get(upstream.href);
       if (!hit || Date.now() - hit.at > CACHE_MS) {
@@ -205,12 +206,12 @@ export function createSiteRelay(registry: Registry, options: { atelier: string; 
         const location = r.headers.get('location');
         if (r.status >= 300 && r.status < 400 && location) {
           const to = new URL(location, upstream);
-          if (to.origin !== origin) return fail(502, 'Redirection hors du site refusée.');
+          if (to.origin !== origin) return fail(502, t('server.siteRelay.redirectRefused'));
           res.writeHead(302, { ...headers, Location: to.pathname + to.search });
           return res.end();
         }
         const body = Buffer.from(await r.arrayBuffer());
-        if (body.length > MAX_BODY) return fail(502, 'Fichier du site trop volumineux.');
+        if (body.length > MAX_BODY) return fail(502, t('server.siteRelay.tooLarge'));
         const type = r.headers.get('content-type') ?? 'application/octet-stream';
         if (!r.ok) {
           res.writeHead(r.status, { ...headers, 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -260,7 +261,7 @@ export function createSiteRelay(registry: Registry, options: { atelier: string; 
       });
       res.end(req.method === 'HEAD' ? undefined : body);
     } catch (e) {
-      fail(502, `Site injoignable : ${(e as Error).message}`);
+      fail(502, t('server.siteRelay.unreachable', { message: (e as Error).message }));
     }
   });
   return server;

@@ -12,6 +12,7 @@ import {
   type WallState,
 } from './api.js';
 import { fontFamilies, loadFonts } from './fonts.js';
+import { locale, t, tn } from '../shared/i18n.js';
 
 // Image fournie : réduite dans le navigateur (1280 px, JPEG) avant envoi.
 async function shrink(file: File): Promise<string> {
@@ -38,7 +39,7 @@ function DirectionPreview({ set }: { set: TokenSet }) {
     push();
     return () => window.removeEventListener('message', onReady);
   }, [set]);
-  return <iframe ref={frame} className="direction-frame" title="Preview de la DA" src="/?preview=1" />;
+  return <iframe ref={frame} className="direction-frame" title={t('wall.previewTitle')} src="/?preview=1" />;
 }
 
 function Planche({
@@ -68,14 +69,14 @@ function Planche({
         <h3>
           {index + 1} · {direction.name}
         </h3>
-        <p className="add-error">Le jeu a changé depuis la génération : cette DA ne s’applique plus. Relancer.</p>
+        <p className="add-error">{t('wall.stale')}</p>
       </article>
     );
   const findings = runRules(candidate);
   const heading = candidate.tokens['font/family/heading'] ? String(resolve(candidate, 'font/family/heading')) : undefined;
   const body = candidate.tokens['font/family/base'] ? String(resolve(candidate, 'font/family/base')) : undefined;
   return (
-    <article className="planche" aria-label={`DA ${index + 1} : ${direction.name}`}>
+    <article className="planche" aria-label={t('wall.direction', { n: index + 1, name: direction.name })}>
       <h3 style={{ fontFamily: heading ?? body }}>
         {index + 1} · {direction.name}
       </h3>
@@ -88,18 +89,16 @@ function Planche({
           ))}
       </div>
       <p className="fonts mono">
-        {[direction.fonts.heading, direction.fonts.body].filter(Boolean).join(' + ') || 'Polices inchangées'} ·{' '}
-        {direction.changes.length} changements
+        {[direction.fonts.heading, direction.fonts.body].filter(Boolean).join(' + ') || t('wall.fontsUnchanged')} ·{' '}
+        {tn('wall.changes', direction.changes.length)}
       </p>
       <p className={findings.length ? 'planche-flag warn' : 'planche-flag ok'}>
-        {findings.length ? `${findings.length} écart(s) des règles` : '0 écart'}
-        {direction.dropped ? (
-          <span> · {direction.dropped} proposition(s) écartée(s)</span>
-        ) : null}
+        {findings.length ? tn('wall.findings', findings.length) : t('wall.noFindings')}
+        {direction.dropped ? <span>{tn('wall.dropped', direction.dropped)}</span> : null}
       </p>
       {direction.droppedReasons?.length ? (
         <details className="dropped">
-          <summary>Pourquoi écartées</summary>
+          <summary>{t('wall.whyDropped')}</summary>
           <ul>
             {direction.droppedReasons.map((r, i) => (
               <li key={i}>{r}</li>
@@ -110,7 +109,7 @@ function Planche({
       <DirectionPreview set={candidate} />
       <p className="rationale">{direction.rationale}</p>
       <button className="primary" onClick={() => onChoose(direction.changes)}>
-        Choisir la DA {index + 1} → brouillon
+        {t('wall.choose', { n: index + 1 })}
       </button>
     </article>
   );
@@ -154,16 +153,13 @@ export default function Wall({
     <div className="wall">
       <header className="wall-head">
         <div>
-          <h2>Mur des DA</h2>
-          <p className="hint">
-            Déposer des inspirations, l’assistant propose 1 à 3 directions. En choisir une : elle devient un brouillon,
-            validé par le diff.
-          </p>
+          <h2>{t('wall.title')}</h2>
+          <p className="hint">{t('wall.hint')}</p>
         </div>
-        <button onClick={onBack}>Retour à la planche</button>
+        <button onClick={onBack}>{t('wall.back')}</button>
       </header>
 
-      <section className="inspirations" aria-label="Inspirations">
+      <section className="inspirations" aria-label={t('wall.inspirations')}>
         <ul>
           {wall?.inspirations.map((i, n) => (
             <li key={i.id} className="inspiration">
@@ -173,7 +169,7 @@ export default function Wall({
               </span>
               <button
                 className="remove"
-                aria-label={`Retirer ${i.name}`}
+                aria-label={t('wall.remove', { name: i.name })}
                 // La réponse de remove n'a ni enabled ni reason : les garder (recette du 2026-11-17,
                 // « Proposer » grisé après un retrait alors que le compte est connecté).
                 onClick={() => run('remove', async () => setWall({ ...wall!, ...(await removeInspiration(i.id)) }))}
@@ -214,28 +210,28 @@ export default function Wall({
             }}
           >
             <input
-              aria-label="Lien d’inspiration"
+              aria-label={t('wall.link')}
               value={link}
               onChange={(e) => setLink(e.target.value)}
-              placeholder="https://… (capture automatique)"
+              placeholder={t('wall.linkPlaceholder')}
             />
             <button type="submit" disabled={!!busy || !link.trim()}>
-              {busy === 'link' ? 'Capture…' : 'Ajouter le lien'}
+              {busy === 'link' ? t('wall.capturing') : t('wall.addLink')}
             </button>
           </form>
         </div>
       </section>
 
-      <section className="wall-ask" aria-label="Demande">
+      <section className="wall-ask" aria-label={t('wall.request')}>
         <textarea
-          aria-label="Précisions pour l’assistant"
+          aria-label={t('wall.note')}
           rows={2}
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="Précisions : ambiance, ce qu’il faut éviter… (la doctrine du projet est déjà envoyée)"
+          placeholder={t('wall.notePlaceholder')}
         />
         <label>
-          DA
+          {t('wall.count')}
           <select value={count} onChange={(e) => setCount(Number(e.target.value))}>
             <option value={1}>1</option>
             <option value={2}>2</option>
@@ -245,24 +241,24 @@ export default function Wall({
         <button
           className="primary"
           disabled={!!busy || !wall?.enabled}
-          title={wall?.enabled ? '' : wall?.reason === 'offline' ? 'Serveur DS-Studio injoignable' : 'Se connecter à votre compte DS-Studio dans Réglages'}
+          title={wall?.enabled ? '' : wall?.reason === 'offline' ? t('wall.offline') : t('wall.signin')}
           onClick={() => run('directions', async () => setWall({ ...wall!, result: await proposeDirections(note, count) }))}
         >
-          {busy === 'directions' ? 'L’assistant compose…' : `Proposer ${count} DA`}
+          {busy === 'directions' ? t('wall.composing') : tn('wall.propose', count)}
         </button>
       </section>
-      {busy === 'directions' && <p className="hint">Environ 20 à 60 s : l’assistant lit les inspirations et compose chaque DA.</p>}
+      {busy === 'directions' && <p className="hint">{t('wall.wait')}</p>}
       {error && (
         <p className="add-error" role="alert">
           {error}
-          {result && ' La dernière génération enregistrée reste affichée ci-dessous.'}
+          {result && t('wall.lastKept')}
         </p>
       )}
 
       {result && (
         <>
           <p className="hint mono">
-            Génération enregistrée du {new Date(result.date).toLocaleString('fr-FR')}
+            {t('wall.savedAt', { date: new Date(result.date).toLocaleString(locale()) })}
           </p>
           <div className="planches">
             {result.directions.map((d, i) => (

@@ -4,6 +4,7 @@
 // en base. Les jetons de mail sont à usage unique et datés. Aucune
 // énumération silencieuse : les messages disent ce qui se passe, l'audience
 // est celle d'un outil de designers, Cloudflare limite le débit devant.
+import { askedLang, issueKey, langQuery, pageLang, requestLang, sitePath, tr, type Lang, type ServerKey } from './i18n.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
@@ -37,6 +38,8 @@ export interface Account {
   includedSince: string | null;
   /** Crédit de bienvenue posé, à la confirmation du mail. */
   welcomeCreditedAt: string | null;
+  /** Langue des mails et de la page de paiement (migration 0009). */
+  lang: Lang;
 }
 export interface Session {
   tokenHash: string;
@@ -61,18 +64,18 @@ export const SIGNUPS_PER_HOUR = 300;
 export const LOGIN_FAILURES_PER_10_MIN = 10;
 /** Échecs admis par adresse en 10 min, toutes connexions confondues : filet contre un dictionnaire réparti, assez haut pour qu'un tiers ne bloque pas le titulaire depuis une seule connexion (relecture du 2026-11-19). */
 export const LOGIN_FAILURES_PER_ADDRESS_10_MIN = 100;
-export const LOGIN_LOCKED = 'Trop d’essais de mot de passe pour cette adresse : réessayer dans quelques minutes, ou utiliser « mot de passe oublié ».';
+export const LOGIN_LOCKED: ServerKey = 'server.auth.loginLocked';
 
 const emailSchema = z
   .string()
   .trim()
   .toLowerCase()
-  .email('Adresse mail invalide.')
+  .email('server.auth.emailInvalid' satisfies ServerKey)
   .max(200);
 const passwordSchema = z
   .string()
-  .min(10, 'Mot de passe trop court : 10 caractères au moins.')
-  .max(200, 'Mot de passe trop long.');
+  .min(10, 'server.auth.passwordShort' satisfies ServerKey)
+  .max(200, 'server.auth.passwordLong' satisfies ServerKey);
 const clientSchema = z.enum(['app', 'site']).default('app');
 
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -84,7 +87,7 @@ const days = (n: number) => n * 86400_000;
 export async function body<T extends z.ZodTypeAny>(c: Context, schema: T): Promise<z.infer<T>> {
   const raw = await c.req.json().catch(() => null);
   const parsed = schema.safeParse(raw ?? {});
-  if (!parsed.success) throw new ApiError(parsed.error.issues[0]?.message ?? 'Requête invalide.', 400);
+  if (!parsed.success) throw new ApiError(issueKey(parsed.error.issues[0]?.message), 400);
   return parsed.data;
 }
 
@@ -107,6 +110,7 @@ export type Row = {
   cancel_at_period_end: boolean;
   included_since: Date | string | null;
   welcome_credited_at: Date | string | null;
+  lang: Lang;
 };
 const iso = (v: Date | string | null) => (v == null ? null : new Date(v).toISOString());
 const toAccount = (r: Row): Account => ({
@@ -126,11 +130,12 @@ const toAccount = (r: Row): Account => ({
   cancelAtPeriodEnd: r.cancel_at_period_end,
   includedSince: iso(r.included_since),
   welcomeCreditedAt: iso(r.welcome_credited_at),
+  lang: r.lang,
 });
 
 const ACCOUNT_COLUMNS =
   'id, email, password_hash, plan, gifted, daily_cap_cents, credit_cents, monthly_included_cents, email_verified_at, created_at, ' +
-  'stripe_customer_id, stripe_subscription_id, subscription_status, current_period_end, cancel_at_period_end, included_since, welcome_credited_at';
+  'stripe_customer_id, stripe_subscription_id, subscription_status, current_period_end, cancel_at_period_end, included_since, welcome_credited_at, lang';
 
 export function authRoutes(deps: Deps) {
   const now = () => (deps.now ?? (() => new Date()))();
@@ -178,19 +183,23 @@ export function authRoutes(deps: Deps) {
       [sha256(token), purpose],
     );
     const row = rows[0];
-    if (!row || row.used_at) throw new ApiError('Lien invalide ou déjà utilisé : demander un nouveau lien.', 400);
-    if (new Date(row.expires_at) <= now()) throw new ApiError('Lien expiré : demander un nouveau lien.', 400);
+    if (!row || row.used_at) throw new ApiError('server.auth.linkUsed', 400);
+    if (new Date(row.expires_at) <= now()) throw new ApiError('server.auth.linkExpired', 400);
     await db.query('UPDATE email_tokens SET used_at = $2 WHERE token_hash = $1', [sha256(token), now()]);
     return row.account_id;
   }
 
-  async function sendVerification(account: { id: string; email: string }, token: string) {
+  // Mail dans la langue du compte (à l'inscription : celle de la requête).
+  async function sendVerification(account: { id: string; email: string; lang: Lang }, token: string) {
     // Site en ligne : page de confirmation du site (POST /verify) ; sinon la page minimale de l'API.
-    const link = deps.siteUrl ? `${deps.siteUrl}/compte/verifier/?token=${token}` : `${deps.publicUrl}/v1/auth/verify?token=${token}`;
+    const lang = account.lang;
+    const link = deps.siteUrl
+      ? `${deps.siteUrl}${sitePath(lang, '/compte/verifier/')}?token=${token}`
+      : `${deps.publicUrl}/v1/auth/verify?token=${token}${langQuery(lang)}`;
     await deps.mailer.send({
       to: account.email,
-      subject: 'DS-Studio : confirmation de votre adresse',
-      text: `Bonjour,\n\nPour activer votre compte DS-Studio, voici le lien à ouvrir (valable ${VERIFY_HOURS} h) :\n${link}\n\nSi vous n’êtes pas à l’origine de cette demande, ce mail peut être ignoré.`,
+      subject: tr(lang, 'mail.verify.subject'),
+      text: tr(lang, 'mail.verify.body', { hours: VERIFY_HOURS, link }),
     });
   }
 
@@ -247,7 +256,7 @@ export function authRoutes(deps: Deps) {
     const ip = requestIpKey(c);
     const since = now().getTime() - hours(1);
     const mine = (signupsByIp.get(ip) ?? []).filter((at) => at > since);
-    if (mine.length >= SIGNUPS_PER_IP_PER_HOUR) throw new ApiError('Trop d’inscriptions depuis cette connexion : réessayer dans une heure.', 429);
+    if (mine.length >= SIGNUPS_PER_IP_PER_HOUR) throw new ApiError('server.auth.signupsIp', 429);
     // Puis tous clients confondus : qui remplit ce plafond (adresses falsifiées)
     // ferme les inscriptions une heure, ce qui reste moins grave que des mails
     // envoyés sans borne ; signalé (Sentry) au premier refus de l'heure.
@@ -255,10 +264,10 @@ export function authRoutes(deps: Deps) {
     if (recent.rows[0].n >= SIGNUPS_PER_HOUR) {
       if (capReportedAt <= since) {
         capReportedAt = now().getTime();
-        console.warn(`Inscriptions : plafond de ${SIGNUPS_PER_HOUR} par heure atteint, inscriptions refusées.`);
+        console.warn(`Inscriptions : plafond de ${SIGNUPS_PER_HOUR} par heure atteint, inscriptions refusées.`); // i18n-ignore : journal
         deps.report?.(new Error(`Inscriptions : plafond de ${SIGNUPS_PER_HOUR} par heure atteint`));
       }
-      throw new ApiError('Trop d’inscriptions en ce moment : réessayer dans quelques minutes.', 429);
+      throw new ApiError('server.auth.signupsAll', 429);
     }
     return () => {
       // Mémoire bornée : les adresses sans inscription dans l'heure sont oubliées.
@@ -269,23 +278,25 @@ export function authRoutes(deps: Deps) {
 
   auth.post('/signup', async (c) => {
     const data = await body(c, z.object({ email: emailSchema, password: passwordSchema }));
-    if (await accountByEmail(data.email)) throw new ApiError('Un compte existe déjà avec cette adresse : se connecter, ou utiliser « mot de passe oublié ».', 409);
+    if (await accountByEmail(data.email)) throw new ApiError('server.auth.emailTaken', 409);
     const counted = await admitSignup(c);
+    const lang = requestLang(c);
     const { rows } = await db.query<{ id: string }>(
-      'INSERT INTO accounts (email, password_hash, created_at, last_active_at) VALUES ($1, $2, $3, $3) RETURNING id',
-      [data.email, await hashPassword(data.password), now()],
+      'INSERT INTO accounts (email, password_hash, created_at, last_active_at, lang) VALUES ($1, $2, $3, $3, $4) RETURNING id',
+      [data.email, await hashPassword(data.password), now(), lang],
     );
     counted();
-    await sendVerification({ id: rows[0].id, email: data.email }, await issueEmailToken(rows[0].id, 'verify'));
-    return c.json({ ok: true, message: 'Compte créé : un mail de confirmation vient de partir.' }, 201);
+    await sendVerification({ id: rows[0].id, email: data.email, lang }, await issueEmailToken(rows[0].id, 'verify'));
+    return c.json({ ok: true, message: tr(lang, 'server.auth.signedUp') }, 201);
   });
 
   auth.post('/resend', async (c) => {
     const { email } = await body(c, z.object({ email: emailSchema }));
     const account = await accountByEmail(email);
     const token = account && !account.email_verified_at ? await issueSpaced(account.id, 'verify') : null;
-    if (account && token) await sendOrForget(token, () => sendVerification(account, token));
-    return c.json({ ok: true, message: 'Si un compte non confirmé existe à cette adresse, un nouveau mail vient de partir (un par minute au plus).' });
+    // Langue de la page qui redemande (site anglais), sinon celle du compte.
+    if (account && token) await sendOrForget(token, () => sendVerification({ ...account, lang: askedLang(c) ?? account.lang }, token));
+    return c.json({ ok: true, message: tr(requestLang(c), 'server.auth.resent') });
   });
 
   // Crédit de bienvenue (lot 4) : une génération, posée une seule fois par compte.
@@ -301,17 +312,18 @@ export function authRoutes(deps: Deps) {
   auth.post('/verify', async (c) => {
     const { token } = await body(c, z.object({ token: z.string().min(10) }));
     await verify(token);
-    return c.json({ ok: true, message: 'Adresse confirmée : vous pouvez vous connecter.' });
+    return c.json({ ok: true, message: tr(requestLang(c), 'server.auth.verified') });
   });
   // Lien du mail ouvert dans un navigateur : une page minimale, sans site vitrine (lot 7).
   auth.get('/verify', async (c) => {
     const token = c.req.query('token') ?? '';
+    const lang = pageLang(c);
     try {
       await verify(token);
-      return c.html(htmlPage('Adresse confirmée', 'Votre compte DS-Studio est actif. Retourner dans l’application pour se connecter.'));
+      return c.html(htmlPage(lang, tr(lang, 'server.auth.verifiedTitle'), tr(lang, 'server.auth.verifiedPage')));
     } catch (e) {
-      const message = e instanceof ApiError ? e.message : 'Erreur inattendue.';
-      return c.html(htmlPage('Lien refusé', message), e instanceof ApiError ? (e.status as 400) : 500);
+      const message = e instanceof ApiError ? e.text(lang) : tr(lang, 'server.auth.unexpected');
+      return c.html(htmlPage(lang, tr(lang, 'server.auth.linkRefusedTitle'), message), e instanceof ApiError ? (e.status as 400) : 500);
     }
   });
 
@@ -354,10 +366,10 @@ export function authRoutes(deps: Deps) {
     const succeeded = admitLogin(data.email, requestIpKey(c));
     const account = await accountByEmail(data.email);
     if (account && account.password_hash === null)
-      throw new ApiError('Ce compte se connecte avec Google ou GitHub. Pour avoir aussi un mot de passe : « mot de passe oublié ».', 401);
-    if (!account || !(await verifyPassword(data.password, account.password_hash as string))) throw new ApiError('Adresse ou mot de passe incorrect.', 401);
+      throw new ApiError('server.auth.oauthOnly', 401);
+    if (!account || !(await verifyPassword(data.password, account.password_hash as string))) throw new ApiError('server.auth.badCredentials', 401);
     succeeded();
-    if (!account.email_verified_at) throw new ApiError('Adresse non confirmée : ouvrir le lien reçu par mail, ou en demander un nouveau.', 403);
+    if (!account.email_verified_at) throw new ApiError('server.auth.unverified', 403);
     const session = await openSession(account.id, data.client);
     if (data.client === 'site') {
       siteCookie(c, session);
@@ -372,13 +384,14 @@ export function authRoutes(deps: Deps) {
     const account = await accountByEmail(email);
     const token = account ? await issueSpaced(account.id, 'reset') : null;
     if (account && token) {
+      const lang = askedLang(c) ?? account.lang;
       await sendOrForget(token, () => deps.mailer.send({
         to: account.email,
-        subject: 'DS-Studio : nouveau mot de passe',
-        text: `Bonjour,\n\nPour choisir un nouveau mot de passe DS-Studio, voici le code à saisir dans l’application (valable ${RESET_HOURS} h) :\n${token}\n\nSi vous n’êtes pas à l’origine de cette demande, ce mail peut être ignoré : rien ne change.`,
+        subject: tr(lang, 'mail.reset.subject'),
+        text: tr(lang, 'mail.reset.body', { hours: RESET_HOURS, token }),
       }));
     }
-    return c.json({ ok: true, message: 'Si un compte existe à cette adresse, un mail vient de partir (un par minute au plus).' });
+    return c.json({ ok: true, message: tr(requestLang(c), 'server.auth.forgotSent') });
   });
 
   auth.post('/reset', async (c) => {
@@ -394,7 +407,7 @@ export function authRoutes(deps: Deps) {
     // d'app approuvées mais pas encore récupérées (sinon session neuve après coup).
     await db.query('DELETE FROM sessions WHERE account_id = $1', [accountId]);
     await db.query('DELETE FROM app_links WHERE account_id = $1', [accountId]);
-    return c.json({ ok: true, message: 'Mot de passe changé : se reconnecter.' });
+    return c.json({ ok: true, message: tr(requestLang(c), 'server.auth.passwordChanged') });
   });
 
   // Connexion avec Google ou GitHub, et connexion de l'app par le site (oauth.ts).
@@ -429,14 +442,14 @@ export function requireAccount(deps: Deps) {
   const now = () => (deps.now ?? (() => new Date()))();
   return async (c: Context): Promise<Account> => {
     const token = bearer(c);
-    if (!token) throw new ApiError('Connexion requise.', 401);
+    if (!token) throw new ApiError('server.auth.loginRequired', 401);
     const { rows } = await deps.db.query<Row & { expires_at: Date | string; last_seen_at: Date | string; token_hash: string }>(
       `SELECT a.${ACCOUNT_COLUMNS.split(', ').join(', a.')}, s.expires_at, s.last_seen_at, s.token_hash
        FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = $1`,
       [sha256(token)],
     );
     const row = rows[0];
-    if (!row || new Date(row.expires_at) <= now()) throw new ApiError('Session expirée : se reconnecter.', 401);
+    if (!row || new Date(row.expires_at) <= now()) throw new ApiError('server.auth.sessionExpired', 401);
     if (now().getTime() - new Date(row.last_seen_at).getTime() > hours(1)) {
       await deps.db.query('UPDATE sessions SET last_seen_at = $2, expires_at = $3 WHERE token_hash = $1', [
         row.token_hash,
@@ -444,6 +457,12 @@ export function requireAccount(deps: Deps) {
         new Date(now().getTime() + days(SESSION_DAYS)),
       ]);
       await markActive(deps.db, row.id as string, now());
+    }
+    // Langue suivie : celle que l'app ou le site demande (mails, paiement).
+    const lang = askedLang(c);
+    if (lang && lang !== row.lang) {
+      await deps.db.query('UPDATE accounts SET lang = $2 WHERE id = $1', [row.id, lang]);
+      row.lang = lang;
     }
     return toAccount(row);
   };
@@ -459,7 +478,7 @@ export function sessionClient(deps: Deps) {
   };
 }
 
-export const htmlPage = (title: string, text: string) =>
-  `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>DS-Studio · ${title}</title>
+export const htmlPage = (lang: Lang, title: string, text: string) =>
+  `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>DS-Studio · ${title}</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;background:#0b0b0c;color:#f2f1ec;display:grid;place-items:center;min-height:100vh;margin:0}main{max-width:28rem;padding:2rem}h1{color:#e8ff3a;font-size:1.4rem}</style></head>
 <body><main><h1>${title}</h1><p>${text}</p></main></body></html>`;

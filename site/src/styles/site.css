@@ -95,6 +95,47 @@ code,
   border-bottom: 1px solid var(--c-warn);
 }
 
+/* Bandeau de langue des pages françaises (scripts/lang-banner.ts), caché
+   tant que le script ne l'a pas montré. */
+.lang-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 16px;
+  padding: 8px 16px;
+  font-size: 14px;
+  background: var(--c-raised);
+  border-bottom: 1px solid var(--c-line);
+}
+.lang-banner[hidden] {
+  display: none;
+}
+.lang-banner p {
+  margin: 0;
+}
+.lang-banner button {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 13px;
+}
+
+/* Sélecteur de langue du pied de page. */
+.lang-switch {
+  display: flex;
+  gap: 12px;
+  font-family: var(--f-label);
+  font-size: 13px;
+}
+.lang-switch a {
+  color: var(--c-soft);
+  text-decoration: none;
+}
+.lang-switch a:hover,
+.lang-switch a[aria-current] {
+  color: var(--c-accent);
+}
+
 /* En-tête et pied. */
 .top {
   display: flex;

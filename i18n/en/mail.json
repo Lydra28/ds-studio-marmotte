@@ -1,0 +1,22 @@
+{
+  "mail.verify.subject": "DS-Studio: confirm your email address",
+  "mail.verify.body": "Hello,\n\nTo activate your DS-Studio account, here is the link to open (valid for {hours} h):\n{link}\n\nIf this wasn’t you, this email can be ignored.",
+  "mail.reset.subject": "DS-Studio: new password",
+  "mail.reset.body": "Hello,\n\nTo choose a new DS-Studio password, here is the code to enter in the app (valid for {hours} h):\n{token}\n\nIf this wasn’t you, this email can be ignored: nothing changes.",
+  "mail.appLinked.subject": "DS-Studio: new app connected to your account",
+  "mail.appLinked.body": "Hello,\n\nA DS-Studio app was just connected to your account on {when} (Paris time){country}.\n\nIf this was you, nothing to do. Otherwise, choose a new password with “Forgot password”, on the site or in the app: every session of your account, including this app’s, will be signed out.",
+  "mail.appLinked.country": ", from a connection located in the country “{country}”",
+  "mail.inactive.subject": "DS-Studio: your account will be deleted in 30 days",
+  "mail.inactive.body": "Hello,\n\nYou haven’t signed in to your DS-Studio account for {years} years. Without a sign-in by {date}, it will be deleted along with its usage history.\n\nTo keep it, just sign in {where}.\n\nYour projects stay on your computer: they are not affected.",
+  "mail.inactive.whereApp": "in the DS-Studio app",
+  "mail.inactive.whereSite": "in the DS-Studio app or at {url}",
+  "mail.withdrawal.subject": "DS-Studio: acknowledgement of your withdrawal",
+  "mail.withdrawal.body": "Hello {name},\n\nWe received your withdrawal on {received} for: {label}.\n\n{refund}\n{pro}\nRomain Aubert, DS-Studio",
+  "mail.withdrawal.pro": "The Pro subscription is cancelled without renewal, and its included usage is stopped.",
+  "mail.withdrawal.refund": "Amount refunded: {amount} ({why}), to the payment method used for the purchase, by {date} at the latest.",
+  "mail.withdrawal.refundNone": "Amount refunded: {amount} ({why}).",
+  "mail.withdrawal.whyPro": "share of the remaining month",
+  "mail.withdrawal.whyCredits": "unused credits",
+  "mail.withdrawal.whyProNone": "month elapsed",
+  "mail.withdrawal.whyCreditsNone": "credits already used"
+}

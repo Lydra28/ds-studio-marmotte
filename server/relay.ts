@@ -9,6 +9,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { requireAccount, type Account } from './auth.js';
 import { ApiError, clock, type Deps } from './core.js';
+import { issueKey, money, requestLang, tr, type ServerKey } from './i18n.js';
 import { chargedCents } from './credits.js';
 import type { Db } from './db.js';
 
@@ -124,15 +125,15 @@ function pricesCache(fetchImpl: typeof fetch) {
 const contentPart = z.union([
   z.looseObject({ type: z.literal('text') }),
   z.looseObject({ type: z.literal('image_url'), image_url: z.looseObject({ url: z.string().startsWith('data:image/') }) }),
-], { error: 'partie de message : texte, ou image jointe en data:image/, seulement' });
+], { error: 'server.relay.partInvalid' satisfies ServerKey });
 const message = z.looseObject({ content: z.union([z.string(), z.array(contentPart), z.null()]).optional() });
 /** Taille sérialisée des outils et du schéma de réponse : décrits au modèle, jamais plusieurs Mo. */
 export const MAX_SPEC_CHARS = 64_000;
 const small = <T extends z.ZodType>(schema: T) =>
-  schema.refine((v) => JSON.stringify(v).length <= MAX_SPEC_CHARS, `trop long (plus de ${MAX_SPEC_CHARS} caractères)`);
+  schema.refine((v) => JSON.stringify(v).length <= MAX_SPEC_CHARS, 'server.relay.specTooLong' satisfies ServerKey);
 const relaySchema = z.object({
   model: z.string().max(200).optional(),
-  messages: z.array(message).min(1, 'messages : au moins un message').max(500),
+  messages: z.array(message).min(1, 'server.relay.noMessages' satisfies ServerKey).max(500),
   max_tokens: z.number().int().positive().optional(),
   temperature: z.number().min(0).max(2).optional(),
   response_format: small(z.looseObject({ type: z.enum(['text', 'json_object', 'json_schema']) })).optional(),
@@ -148,19 +149,13 @@ export const MAX_COMPLETION_TOKENS = 32_000;
 export const MAX_PARALLEL = 2;
 /** Marge de la source débitée, centimes d'euro, pour un second appel en même temps ; en dessous, un seul à la fois. */
 export const PARALLEL_MARGIN_CENTS = 100;
-const BUSY = 'Une génération est déjà en cours sur ce compte : attendre sa fin, puis réessayer.';
-const BUSY_LOW = `Une génération est déjà en cours sur ce compte et il reste moins de ${PARALLEL_MARGIN_CENTS / 100} € à débiter : une seule à la fois. Attendre sa fin, puis réessayer.`;
-const LARGE_BUSY = 'Le serveur traite déjà plusieurs requêtes lourdes (images du Mur) : réessayer dans une minute.';
-const TOO_SLOW = 'Requête trop lente à envoyer : vérifier la connexion, puis réessayer.';
-const READING_BUSY = 'Le serveur reçoit déjà beaucoup de requêtes : réessayer dans une minute.';
-const mo = (bytes: number) => `${bytes / 1024 / 1024} Mo`;
+const BUSY: ServerKey = 'server.relay.busy';
+const LARGE_BUSY: ServerKey = 'server.relay.largeBusy';
+const TOO_SLOW: ServerKey = 'server.relay.tooSlow';
+const READING_BUSY: ServerKey = 'server.relay.readingBusy';
+const mo = (bytes: number) => bytes / 1024 / 1024;
 const tooLarge = (cap: number) =>
-  new ApiError(
-    cap < MAX_BODY_BYTES
-      ? `Requête trop lourde (plus de ${mo(cap)}) pour un compte sans achat : retirer des inspirations du Mur, ou recharger des crédits pour envoyer jusqu’à ${mo(MAX_BODY_BYTES)}.`
-      : `Requête trop lourde (plus de ${mo(cap)}) : retirer des inspirations du Mur, puis réessayer.`,
-    413,
-  );
+  new ApiError(cap < MAX_BODY_BYTES ? 'server.relay.tooLargeUnpaid' : 'server.relay.tooLarge', 413, { cap: mo(cap), max: mo(MAX_BODY_BYTES) });
 
 /** Plafond de corps du compte : 12 Mo s'il est offert, Pro, a un achat non rétracté ou un crédit posé par l'admin ; 8 Mo sinon. */
 export async function bodyCap(db: Pick<Db, 'query'>, me: Pick<Account, 'id' | 'gifted' | 'plan'>): Promise<number> {
@@ -229,7 +224,7 @@ async function readJson(c: Context, cap: number, large: () => void, idleMs: numb
 // Sert aussi aux corps lourds, tous comptes confondus (une seule clé).
 // shortcut: compteurs en mémoire, exacts pour une seule instance (render.yaml) ; à porter en base avant de passer à plusieurs instances.
 type Slot = { others: () => number; release: () => void };
-function inflight(max: number, busy: string) {
+function inflight(max: number, busy: ServerKey) {
   const counts = new Map<string, number>();
   return {
     /** Prend une place, ou 429 au-delà de `max` ; `others()` compte, au moment où on le demande, les autres appels encore en cours. Sans attente : deux requêtes ne se croisent pas. */
@@ -306,23 +301,18 @@ export function relayRoutes(deps: Deps) {
     // Compte relu une fois la place prise : le solde tient compte de l'appel
     // précédent, même fini pendant que cette requête arrivait.
     const me = await account(c);
-    if (!deps.openRouter.apiKey) throw new ApiError('Relais OpenRouter désactivé sur ce serveur.', 503);
+    if (!deps.openRouter.apiKey) throw new ApiError('server.relay.disabled', 503);
     const now = clock(deps)();
     const usage = await usageSummary(deps.db, me, now);
     if (usage.todayCents >= me.dailyCapCents) {
       return c.json(
-        { error: `Plafond journalier atteint (${me.dailyCapCents} centimes) : remise à zéro à ${usage.resetAt}.`, resetAt: usage.resetAt },
+        { error: tr(requestLang(c), 'server.relay.dailyCap', { cents: me.dailyCapCents, resetAt: usage.resetAt }), resetAt: usage.resetAt },
         429,
       );
     }
     const charged = chargeTo(me, usage);
     if (charged === 'credits' && me.creditCents <= 0) {
-      throw new ApiError(
-        me.plan === 'pro'
-          ? 'Usage inclus du mois épuisé et solde de crédits à zéro : recharger des crédits depuis la page Compte de l’app.'
-          : 'Solde de crédits à zéro : recharger des crédits depuis la page Compte de l’app pour utiliser l’agent et le Mur.',
-        402,
-      );
+      throw new ApiError(me.plan === 'pro' ? 'server.relay.includedEmpty' : 'server.relay.creditsEmpty', 402);
     }
     // Un autre appel court déjà et n'est pas encore débité : un second ne
     // passe que si la source débitée garde de la marge. Compte offert : jamais
@@ -330,7 +320,8 @@ export function relayRoutes(deps: Deps) {
     if (slot.others() > 0) {
       if (charged === 'gift') throw new ApiError(BUSY, 429);
       const margin = charged === 'pro' ? me.monthlyIncludedCents - usage.includedUsedCents : me.creditCents;
-      if (margin < PARALLEL_MARGIN_CENTS) throw new ApiError(BUSY_LOW, 429);
+      if (margin < PARALLEL_MARGIN_CENTS)
+        throw new ApiError('server.relay.busyLow', 429, { amount: money(PARALLEL_MARGIN_CENTS, 'EUR', requestLang(c)) });
     }
 
     // Place de lecture, tous comptes confondus, rendue dès le corps lu.
@@ -342,7 +333,7 @@ export function relayRoutes(deps: Deps) {
       reading.release();
     }
     const parsed = relaySchema.safeParse(received ?? {});
-    if (!parsed.success) throw new ApiError(parsed.error.issues[0]?.message ?? 'Requête invalide.', 400);
+    if (!parsed.success) throw new ApiError(issueKey(parsed.error.issues[0]?.message), 400, { max: MAX_SPEC_CHARS });
     const input = parsed.data;
     const model = input.model && RELAY_MODELS.includes(input.model) ? input.model : DEFAULT_RELAY_MODEL;
     // Non streamé en V0 ; le modèle et le plafond de sortie sont ceux du serveur.
@@ -375,17 +366,18 @@ export function relayRoutes(deps: Deps) {
           signal,
         });
       } catch {
-        throw new ApiError('OpenRouter injoignable (réseau ou délai dépassé) : réessayer.', 502);
+        throw new ApiError('server.relay.unreachable', 502);
       }
       const data = (await res.json().catch(() => ({}))) as Completion;
       if (!res.ok) {
         // Message du fournisseur, jamais la clé ni la requête.
-        throw new ApiError(`OpenRouter a refusé la requête (${res.status})${data.error?.message ? ' : ' + data.error.message.slice(0, 200) : ''}.`, 502);
+        const detail = data.error?.message?.slice(0, 200);
+        throw new ApiError(detail ? 'server.relay.refusedDetail' : 'server.relay.refused', 502, { status: res.status, detail: detail ?? '' });
       }
       // 200 sans réponse ni usage (fournisseur tombé en cours d'appel, vu le
       // 2026-11-04) : échec, rien compté, au lieu d'un événement à 0.
       if (!data.choices?.length && !data.usage)
-        throw new ApiError(`OpenRouter n’a rendu aucune réponse${data.error?.message ? ' : ' + data.error.message.slice(0, 200) : ''}. Réessayer.`, 502);
+        throw new ApiError(data.error?.message ? 'server.relay.emptyDetail' : 'server.relay.empty', 502, { detail: data.error?.message?.slice(0, 200) ?? '' });
 
       // Comptage : coût lu dans la réponse (crédits OpenRouter = dollars), sinon
       // estimé par les prix publics, sinon inconnu (0, signalé).
@@ -402,7 +394,7 @@ export function relayRoutes(deps: Deps) {
           costCents = (promptTokens * price.prompt + completionTokens * price.completion) * 100;
           source = 'estimate';
         } else {
-          console.warn(`Coût inconnu pour ${model} (ni usage.cost ni prix public) : événement compté à 0.`);
+          console.warn(`Coût inconnu pour ${model} (ni usage.cost ni prix public) : événement compté à 0.`); // i18n-ignore : journal
         }
       }
       // Débit en centimes d'euro (lot 4) : coût × RATE arrondi au-dessus, rien
@@ -432,6 +424,7 @@ export function relayRoutes(deps: Deps) {
     // génération gratuite, relecture du 2026-11-13). La place du compte est
     // rendue par l'appel, pas par la requête, déjà répondue.
     hand();
+    const lang = requestLang(c);
     const controller = new AbortController();
     // shortcut: un appel coupé à 290 s n'est pas compté alors qu'OpenRouter a pu le facturer ; écart borné à un appel par place et par 290 s, revoir si les journaux montrent des coupures fréquentes.
     const timer = setTimeout(() => controller.abort(), KEEPALIVE_UPSTREAM_MS);
@@ -456,8 +449,8 @@ export function relayRoutes(deps: Deps) {
                 console.error(err);
                 deps.report?.(err);
               }
-              const e = err instanceof ApiError ? err : new ApiError('Erreur interne du serveur DS-Studio.', 500);
-              send(JSON.stringify({ error: e.message, status: e.status }));
+              const e = err instanceof ApiError ? err : new ApiError('server.internal', 500);
+              send(JSON.stringify({ error: e.text(lang), status: e.status }));
             },
           )
           .finally(() => {

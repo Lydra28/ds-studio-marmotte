@@ -13,6 +13,7 @@ import { checkComponentName, type Finding } from '../shared/rules.js';
 import { componentName, propNames, type ComponentDoc } from '../shared/components.js';
 import Nomenclature from './Nomenclature.js';
 import { RampGenerator } from './RampGenerator.js';
+import { t, tn, type AppKey } from '../shared/i18n.js';
 
 type Edit = (key: string, mode: string, value: TokenValue) => void;
 type Add = (key: string, token: Token) => void;
@@ -63,8 +64,8 @@ function Fold({
         </h2>
         {folded && (flags > 0 || drafts > 0) && (
           <span className="fold-meta">
-            {flags > 0 && <span className="count warn">{flags} écart(s)</span>}
-            {drafts > 0 && <span className="count draft">{drafts} en brouillon</span>}
+            {flags > 0 && <span className="count warn">{tn('board.fold.issues', flags)}</span>}
+            {drafts > 0 && <span className="count draft">{t('board.fold.drafts', { n: drafts })}</span>}
           </span>
         )}
       </div>
@@ -83,12 +84,13 @@ const starter: Record<TokenType, TokenValue> = {
   fontWeight: 400,
   number: 100,
 };
-const typeLabel: Record<TokenType, string> = {
-  color: 'couleur',
-  dimension: 'dimension (px)',
-  fontFamily: 'police',
-  fontWeight: 'graisse',
-  number: 'nombre (%)',
+// Clés des libellés, lues au rendu (jamais au chargement du module).
+const typeLabel: Record<TokenType, AppKey> = {
+  color: 'board.type.color',
+  dimension: 'board.type.dimension',
+  fontFamily: 'board.type.fontFamily',
+  fontWeight: 'board.type.fontWeight',
+  number: 'board.type.number',
 };
 
 function AddToken({
@@ -110,13 +112,13 @@ function AddToken({
   if (!open)
     return (
       <button className="add" onClick={() => setOpen(true)}>
-        + Ajouter un token
+        {t('board.add.token')}
       </button>
     );
   const problem = set.tokens[key]
-    ? 'existe déjà'
+    ? t('board.add.exists')
     : !isTokenKey(key)
-      ? 'minuscules, chiffres et tirets, « / » entre les niveaux'
+      ? t('board.add.invalid')
       : '';
   const submit = () => {
     if (problem) return;
@@ -137,30 +139,30 @@ function AddToken({
       }}
     >
       <input
-        aria-label="Nom du nouveau token"
+        aria-label={t('board.add.nameLabel')}
         autoFocus
         value={key}
         onChange={(e) => setKey(e.target.value.trim())}
-        placeholder={`${prefix}nom`}
+        placeholder={`${prefix}${t('board.add.namePlaceholder')}`}
       />
       {types.length > 1 && (
         <select
-          aria-label="Type du nouveau token"
+          aria-label={t('board.add.typeLabel')}
           value={type}
           onChange={(e) => setType(e.target.value as TokenType)}
         >
-          {types.map((t) => (
-            <option key={t} value={t}>
-              {typeLabel[t]}
+          {types.map((type) => (
+            <option key={type} value={type}>
+              {t(typeLabel[type])}
             </option>
           ))}
         </select>
       )}
       <button type="submit" className="primary" disabled={!!problem}>
-        Ajouter
+        {t('board.add.submit')}
       </button>
       <button type="button" onClick={() => setOpen(false)}>
-        Annuler
+        {t('common.cancel')}
       </button>
       {key !== prefix && problem && <small className="add-error">{problem}</small>}
     </form>
@@ -234,31 +236,31 @@ function ComponentForm({
   return (
     <form
       className="fiche fiche-form"
-      aria-label={initialName ? `Modifier ${initialName}` : 'Nouveau composant'}
+      aria-label={initialName ? t('board.component.editLabel', { name: initialName }) : t('board.component.new')}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
       <label>
-        Nom (anglais, PascalCase)
+        {t('board.component.name')}
         <input value={name} autoFocus onChange={(e) => setName(e.target.value.trim())} placeholder="Card/Project" />
       </label>
       {name && (check.issues.length > 0 || taken) && (
         <p className="add-error">
-          {taken ? 'Ce composant existe déjà.' : check.issues.join(' ')}{' '}
+          {taken ? t('board.component.taken') : check.issues.join(' ')}{' '}
           {check.suggestion && check.suggestion !== name && (
             <button type="button" onClick={() => setName(check.suggestion)}>
-              Utiliser {check.suggestion}
+              {t('board.component.useSuggestion', { name: check.suggestion })}
             </button>
           )}
         </p>
       )}
       <label>
-        Statut au transfert
+        {t('board.component.status')}
         <select value={status} onChange={(e) => setStatus(e.target.value as ComponentDoc['status'])}>
-          <option value="fiche">Fiche : documenté sur la page</option>
-          <option value="figma">Figma : vrai composant avec variantes</option>
+          <option value="fiche">{t('board.component.statusSpec')}</option>
+          <option value="figma">{t('board.component.statusFigma')}</option>
         </select>
       </label>
       <div className="props-edit">
@@ -273,21 +275,21 @@ function ComponentForm({
           </label>
         ))}
       </div>
-      {area('role', 'À quoi il sert')}
-      {area('use', 'Quand l’utiliser')}
-      {area('avoid', 'Quand l’éviter')}
-      {area('a11y', 'Accessibilité')}
+      {area('role', t('board.component.role'))}
+      {area('use', t('board.component.use'))}
+      {area('avoid', t('board.component.avoid'))}
+      {area('a11y', t('board.component.a11y'))}
       <label>
-        Tokens utilisés (séparés par des virgules)
+        {t('board.component.tokens')}
         <textarea rows={2} value={tokens} onChange={(e) => setTokens(e.target.value)} />
       </label>
-      {unknown.length > 0 && <p className="add-error">Absents du jeu : {unknown.join(', ')}</p>}
+      {unknown.length > 0 && <p className="add-error">{t('board.component.unknown', { list: unknown.join(', ') })}</p>}
       <div className="form-actions">
         <button type="submit" className="primary" disabled={!valid}>
-          {initialName ? 'Mettre à jour' : 'Ajouter'} en brouillon
+          {initialName ? t('board.component.update') : t('board.component.add')}
         </button>
         <button type="button" onClick={onCancel}>
-          Annuler
+          {t('common.cancel')}
         </button>
       </div>
     </form>
@@ -298,8 +300,8 @@ function Remove({ tokenKey, onRemove }: { tokenKey: string; onRemove: (key: stri
   return (
     <button
       className="remove"
-      aria-label={`Retirer ${tokenKey}`}
-      title="Retirer (brouillon : rien n’est supprimé avant validation)"
+      aria-label={t('board.remove.label', { key: tokenKey })}
+      title={t('board.remove.title')}
       onClick={() => onRemove(tokenKey)}
     >
       ×
@@ -363,11 +365,11 @@ function ValueEditor({
               {k}
             </option>
           ))}
-          <option value="__raw">valeur brute…</option>
+          <option value="__raw">{t('board.value.raw')}</option>
         </select>
         {!isAlias(value) && (
           <input
-            aria-label={`${label} (valeur brute)`}
+            aria-label={t('board.value.rawLabel', { label })}
             className="raw"
             value={text}
             onChange={(e) => commitText(e.target.value)}
@@ -380,7 +382,7 @@ function ValueEditor({
       {token.$type === 'color' && (
         <input
           type="color"
-          aria-label={`${label} (sélecteur)`}
+          aria-label={t('board.value.pickerLabel', { label })}
           value={String(value).toLowerCase()}
           onChange={(e) => commitText(e.target.value)}
         />
@@ -402,7 +404,7 @@ function Flag({ findings }: { findings: Finding[] }) {
   if (!findings.length) return null;
   return (
     <span className="flag" title={findings.map((f) => f.message).join('\n')}>
-      {findings.length > 1 ? `${findings.length} écarts` : 'écart'}
+      {tn('board.flag', findings.length)}
     </span>
   );
 }
@@ -472,14 +474,14 @@ export default function Board({
 
   return (
     <div className="board">
-      <Fold {...fold('h-colors', 'Couleurs · Primitives', '01')}>
-        <p className="hint">Valeurs brutes. Les tokens sémantiques y renvoient : changer une primitive, tout suit.</p>
+      <Fold {...fold('h-colors', t('board.colors.title'), '01')}>
+        <p className="hint">{t('board.colors.hint')}</p>
         {[...ramps].map(([ramp, list]) => (
           <div className="ramp" key={ramp}>
             <h3>
               {ramp}
-              <button className="ramp__generate" onClick={() => setGenerating(ramp)} aria-label={`Générer la gamme ${ramp}`}>
-                Générer…
+              <button className="ramp__generate" onClick={() => setGenerating(ramp)} aria-label={t('ramp.generateLabel', { ramp })}>
+                {t('board.colors.generate')}
               </button>
             </h3>
             {generating === ramp && (
@@ -503,13 +505,13 @@ export default function Board({
           <RampGenerator set={set} onEdit={onEdit} onAdd={onAdd} onClose={() => setGenerating(undefined)} />
         ) : (
           <button className="add" onClick={() => setGenerating('')}>
-            + Nouvelle gamme
+            {t('ramp.newButton')}
           </button>
         )}
       </Fold>
 
-      <Fold {...fold('h-tokens', 'Tokens sémantiques', '02')}>
-        <p className="hint">Nommés par l’usage, jamais par la teinte. Seule couche utilisée par les composants.</p>
+      <Fold {...fold('h-tokens', t('board.semantic.title'), '02')}>
+        <p className="hint">{t('board.semantic.hint')}</p>
         {groups.map((group) => (
           <div className="token-group" key={group}>
             <h3>{group}/</h3>
@@ -544,8 +546,8 @@ export default function Board({
         />
       </Fold>
 
-      <Fold {...fold('h-type', 'Typographie', '03')}>
-        <p className="hint">Un mode par écran : {set.modes.typography.join(' / ')}. La preview passe en mobile sous 768 px.</p>
+      <Fold {...fold('h-type', t('board.type.title'), '03')}>
+        <p className="hint">{t('board.type.hint', { modes: set.modes.typography.join(' / ') })}</p>
         <div className="type-head token-row">
           <span />
           <span className="meta">Token</span>
@@ -585,7 +587,7 @@ export default function Board({
         />
       </Fold>
 
-      <Fold {...fold('h-scales', 'Espacements, rayons, contours', '04')}>
+      <Fold {...fold('h-scales', t('board.scales.title'), '04')}>
         {scaleGroups.map((group) => (
           <div className="token-group" key={group}>
             <h3>{group}/</h3>
@@ -614,8 +616,8 @@ export default function Board({
         <AddToken set={set} collection="primitives" types={['dimension']} prefix="space/" onAdd={onAdd} />
       </Fold>
 
-      <Fold {...fold('h-others', 'Autres primitives')}>
-        <p className="hint">Polices, graisses et nombres bruts, repris par la typographie.</p>
+      <Fold {...fold('h-others', t('board.others.title'))}>
+        <p className="hint">{t('board.others.hint')}</p>
         {others.map(([key, token]) => (
           <div className={rowClass(key)} key={key}>
             <span className="chip chip-dim">{String(token.$values.default).slice(0, 10)}</span>
@@ -637,12 +639,8 @@ export default function Board({
         />
       </Fold>
 
-      <Fold {...fold('h-components', 'Composants', '05')}>
-        <p className="hint">
-          Nom anglais, fiche en français. « Figma » : composant créé au transfert ; « Fiche » :
-          documenté seulement. Depuis Figma : demander à votre agent « ajoute les composants de mon
-          Figma », puis importer le fichier qu’il prépare.
-        </p>
+      <Fold {...fold('h-components', t('board.components.title'), '05')}>
+        <p className="hint">{t('board.components.hint')}</p>
         <div className="fiches">
           {Object.entries(set.components ?? {}).map(([name, c]) =>
             editing === name ? (
@@ -662,16 +660,21 @@ export default function Board({
               <article className={`fiche ${componentDrafts.has(name) ? 'is-draft' : ''}`} key={name}>
                 <header>
                   <h3>{name}</h3>
-                  <span className={`status ${c.status}`}>{c.status === 'figma' ? 'Figma' : 'Fiche'}</span>
+                  <span className={`status ${c.status}`}>{c.status === 'figma' ? 'Figma' : t('board.component.spec')}</span>
                   <Flag findings={byKey(name)} />
                   <span className="fiche-actions">
-                    <button className="remove" aria-label={`Modifier ${name}`} title="Modifier la fiche" onClick={() => setEditing(name)}>
+                    <button
+                      className="remove"
+                      aria-label={t('board.component.editLabel', { name })}
+                      title={t('board.component.editTitle')}
+                      onClick={() => setEditing(name)}
+                    >
                       ✎
                     </button>
                     <button
                       className="remove"
-                      aria-label={`Retirer ${name}`}
-                      title="Retirer (brouillon : rien n’est supprimé avant validation)"
+                      aria-label={t('board.remove.label', { key: name })}
+                      title={t('board.remove.title')}
                       onClick={() => onComponent(name, null)}
                     >
                       ×
@@ -686,19 +689,19 @@ export default function Board({
                   ))}
                 </p>
                 <dl>
-                  <dt>À quoi il sert</dt>
+                  <dt>{t('board.component.role')}</dt>
                   <dd>{c.role || '—'}</dd>
-                  <dt>Quand l’utiliser</dt>
+                  <dt>{t('board.component.use')}</dt>
                   <dd>{c.use || '—'}</dd>
-                  <dt>Quand l’éviter</dt>
+                  <dt>{t('board.component.avoid')}</dt>
                   <dd>{c.avoid || '—'}</dd>
-                  <dt>Accessibilité</dt>
+                  <dt>{t('board.component.a11y')}</dt>
                   <dd>{c.a11y || '—'}</dd>
                   <dt>Tokens</dt>
                   <dd className="token-list">
-                    {c.tokens.map((t) => (
-                      <code key={t} className={set.tokens[t] ? '' : 'missing'} title={set.tokens[t] ? '' : 'token absent du jeu'}>
-                        {t}
+                    {c.tokens.map((token) => (
+                      <code key={token} className={set.tokens[token] ? '' : 'missing'} title={set.tokens[token] ? '' : t('board.component.missing')}>
+                        {token}
                       </code>
                     ))}
                   </dd>
@@ -719,12 +722,12 @@ export default function Board({
         </div>
         {editing === undefined && (
           <button className="add" onClick={() => setEditing('')}>
-            + Ajouter un composant
+            {t('board.component.addButton')}
           </button>
         )}
       </Fold>
 
-      <Fold {...fold('h-names', 'Nomenclature')}>
+      <Fold {...fold('h-names', t('board.naming.title'))}>
         <Nomenclature />
       </Fold>
     </div>

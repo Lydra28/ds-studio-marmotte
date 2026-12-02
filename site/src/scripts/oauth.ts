@@ -1,25 +1,21 @@
 // Retours de la connexion avec Google ou GitHub (server/oauth.ts) : l'API
 // revient sur le site avec `?oauth=<code>` en cas d'échec, et la page de
-// connexion de l'app passe son code aux boutons (`?app=`).
+// connexion de l'app passe son code aux boutons (`?app=`). Textes dans la
+// langue de la page (site.oauth.<code> de i18n/*/site.json).
+import { t, type Lang, type SiteKey } from '../lib/i18n.ts';
 
-const MESSAGES: Record<string, string> = {
-  refus: 'Connexion annulée.',
-  etat: 'Connexion expirée ou lancée depuis un autre navigateur : réessayer.',
-  adresse: 'Adresse mail non vérifiée chez ce fournisseur : la vérifier chez lui, ou créer un compte par mail.',
-  indisponible: 'Cette connexion n’est pas encore disponible : utiliser l’adresse mail.',
-  trop: 'Trop d’inscriptions en ce moment : réessayer dans quelques minutes.',
-  erreur: 'Le fournisseur n’a pas répondu comme prévu : réessayer.',
-};
+const CODES = ['refus', 'etat', 'adresse', 'indisponible', 'trop', 'erreur'] as const;
 
 /** Message de l'échec signalé dans l'adresse (retiré de l'adresse), ou `null`. */
-export function takeOAuthError(): string | null {
+export function takeOAuthError(lang: Lang): string | null {
   const params = new URLSearchParams(location.search);
   const code = params.get('oauth');
   if (code === null) return null;
   params.delete('oauth');
   const rest = params.toString();
   history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : '') + location.hash);
-  return MESSAGES[code] ?? MESSAGES.erreur;
+  const known = (CODES as readonly string[]).includes(code) ? code : 'erreur';
+  return t(lang, `site.oauth.${known}` as SiteKey);
 }
 
 /** Code de connexion de l'app lu dans l'adresse (`XXXX-XXXX`), ou `null`. */

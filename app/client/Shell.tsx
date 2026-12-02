@@ -3,6 +3,7 @@ import { createProject, getGithub, githubAction, listProjects, type GithubRepo, 
 import { ACCOUNT_HASH, AppLinks, GithubMark, GlassBadge, rememberStart, SETTINGS_HASH, useAccount, useGithub, WELCOME_HASH } from './Chrome.js';
 import { Onboarding, onboardingSeen, type Step } from './Onboarding.js';
 import { Ocean } from './Ocean.js';
+import { locale, t, tn, type AppKey } from '../shared/i18n.js';
 
 // Route dans le hash : `#/p/<projet>` ouvre un projet, `#/reglages` les
 // réglages de l'application, `#/compte` le compte, sinon l'accueil.
@@ -31,14 +32,17 @@ function useProjects() {
 }
 
 // Sections de la planche dans la sous-barre, numérotées comme les étapes d'un DS.
-export const sections = [
-  ['h-colors', 'Primitives'],
-  ['h-tokens', 'Tokens sémantiques'],
-  ['h-type', 'Typographie'],
-  ['h-scales', 'Échelles'],
-  ['h-components', 'Composants'],
-  ['h-names', 'Nomenclature'],
-] as const;
+// Clé du libellé, lue au rendu (langue posée après les imports) ; « Primitives »
+// est le même mot dans les deux langues.
+export const sections: readonly (readonly [string, AppKey | null])[] = [
+  ['h-colors', null],
+  ['h-tokens', 'shell.section.semantic'],
+  ['h-type', 'shell.section.type'],
+  ['h-scales', 'shell.section.scales'],
+  ['h-components', 'shell.section.components'],
+  ['h-names', 'shell.section.names'],
+];
+const sectionLabel = (key: AppKey | null) => (key ? t(key) : 'Primitives');
 // Sections repliables : celles de la sous-barre et « Autres primitives ».
 export const foldable = ['h-colors', 'h-tokens', 'h-type', 'h-scales', 'h-others', 'h-components', 'h-names'];
 
@@ -75,14 +79,14 @@ export function TopNav({
 }) {
   const { projects } = useProjects();
   const steps: [View, string][] = [
-    ['wall', 'Mur des DA'],
+    ['wall', t('shell.step.wall')],
     ['board', 'Design system'],
     ['versions', 'Versions'],
   ];
   return (
     <header className="bar">
       <div className="brand">
-        <button className="logo" onClick={() => multi && onOpen()} disabled={!multi} aria-label="DS-Studio, accueil">
+        <button className="logo" onClick={() => multi && onOpen()} disabled={!multi} aria-label={t('shell.home')}>
           DS-Studio
         </button>
         {/* Sélecteur natif sous le nom : accessible, et le nom garde le style des titres. */}
@@ -90,7 +94,7 @@ export function TopNav({
           <span className="project">{name}</span>
           {multi && (
             <select
-              aria-label="Projet"
+              aria-label={t('shell.project')}
               value={current}
               onChange={(e) => onOpen(e.target.value === NEW ? '' : e.target.value)}
             >
@@ -100,13 +104,13 @@ export function TopNav({
                   {p.name}
                 </option>
               ))}
-              <option value={NEW}>+ Nouveau projet</option>
+              <option value={NEW}>{t('shell.newProjectOption')}</option>
             </select>
           )}
         </label>
-        <span className="rev" title="Révision enregistrée">r{revision}</span>
+        <span className="rev" title={t('shell.revSaved')}>r{revision}</span>
       </div>
-      <nav className="steps" aria-label="Étapes du projet">
+      <nav className="steps" aria-label={t('shell.steps')}>
         <ol>
           {steps.map(([v, label]) => (
             <li key={v}>
@@ -133,12 +137,12 @@ export function TopNav({
 function Stairs({ versions, onVersion }: { versions: number[]; onVersion: (revision: number) => void }) {
   const shown = [...versions].sort((a, b) => a - b).slice(-6);
   return (
-    <div className="stairs" role="group" aria-label={`${versions.length} version(s) acceptée(s)`}>
+    <div className="stairs" role="group" aria-label={tn('shell.stairs', versions.length)}>
       {shown.map((v, i) => (
         <button
           key={v}
           style={{ height: 6 + 4 * (i + 1), background: `var(--c-heat-${Math.min(5, i + 1)})` }}
-          aria-label={`Comparer avec v${v}`}
+          aria-label={t('shell.compareWith', { version: v })}
           title={`v${v}`}
           onClick={() => onVersion(v)}
         />
@@ -183,19 +187,19 @@ export function SectionBar({
   }, []);
   const anyOpen = foldable.some((id) => !folded.has(id));
   return (
-    <nav className="section-bar" aria-label="Sections du design system">
+    <nav className="section-bar" aria-label={t('shell.sectionsNav')}>
       <ol>
         {sections.map(([id, label], i) => (
           <li key={id}>
             <button aria-current={active === id ? 'location' : undefined} onClick={() => onJump(id)}>
               {i < 5 && <span className="nav-num">0{i + 1}</span>}
-              {label}
+              {sectionLabel(label)}
             </button>
           </li>
         ))}
       </ol>
       <button className="fold-all" onClick={() => onFoldAll(anyOpen)}>
-        {anyOpen ? 'Tout replier' : 'Tout déplier'}
+        {anyOpen ? t('shell.foldAll') : t('shell.unfoldAll')}
       </button>
     </nav>
   );
@@ -242,9 +246,9 @@ export function Home({ onOpen, plugin }: { onOpen: (slug?: string) => void; plug
       </div>
       <header className="home-hero">
         <div>
-          <p className="home-kicker">Atelier de design system</p>
+          <p className="home-kicker">{t('shell.kicker')}</p>
           <h1>DS-Studio</h1>
-          <p className="home-lead">Un atelier par projet : essais en direct, règles, versions, transfert Figma.</p>
+          <p className="home-lead">{t('shell.lead')}</p>
         </div>
         {github && (
           <div className="home-github">
@@ -253,30 +257,30 @@ export function Home({ onOpen, plugin }: { onOpen: (slug?: string) => void; plug
               onClick={() => (linked ? (location.hash = NEW_REPO_HASH.slice(1)) : setWelcome('github'))}
             >
               <GithubMark size={18} />
-              {linked ? 'Nouveau projet depuis un dépôt' : 'Connecter GitHub'}
+              {linked ? t('shell.newFromRepo') : t('github.connect')}
               {!github.pro && <GlassBadge>Pro</GlassBadge>}
             </button>
             <p className={`home-github-state${linked ? ' is-on' : ''}`}>
               {linked ? (
                 <>
-                  Connecté en tant que <strong className="mono">{github.login}</strong>
+                  {t('shell.connectedAs')} <strong className="mono">{github.login}</strong>
                 </>
               ) : github.status === 'pending' ? (
-                'Connexion GitHub en attente…'
+                t('shell.githubPending')
               ) : (
-                'GitHub non connecté'
+                t('shell.githubOff')
               )}
             </p>
           </div>
         )}
       </header>
       <div className="home-section-head">
-        <h2>Projets</h2>
+        <h2>{t('shell.projects')}</h2>
         {sorted && <span className="count">{sorted.length}</span>}
       </div>
       {error && <p className="message error" role="alert">{error}</p>}
-      {!sorted && !error && <p className="home-loading">Chargement des projets…</p>}
-      <ul className="project-grid" aria-label="Projets">
+      {!sorted && !error && <p className="home-loading">{t('shell.loadingProjects')}</p>}
+      <ul className="project-grid" aria-label={t('shell.projects')}>
         {sorted?.map((p) => (
           <li key={p.slug}>
             <button className="project-card" onClick={() => onOpen(p.slug)}>
@@ -285,9 +289,13 @@ export function Home({ onOpen, plugin }: { onOpen: (slug?: string) => void; plug
                 <strong>{p.name}</strong>
                 <span className="mono">
                   r{p.revision}
-                  {p.accepted !== null ? ` · v${p.accepted} acceptée` : ' · aucune version'}
+                  {p.accepted !== null ? t('shell.acceptedVersion', { version: p.accepted }) : t('shell.noVersion')}
                 </span>
-                <small>{p.updatedAt ? `Modifié le ${new Date(p.updatedAt).toLocaleDateString('fr-FR')}` : 'Jamais modifié'}</small>
+                <small>
+                  {p.updatedAt
+                    ? t('shell.modified', { date: new Date(p.updatedAt).toLocaleDateString(locale()) })
+                    : t('shell.neverModified')}
+                </small>
                 {p.versions > 0 && (
                   <span className="card-stairs" aria-hidden="true">
                     {Array.from({ length: Math.min(5, p.versions) }, (_, i) => (
@@ -305,8 +313,8 @@ export function Home({ onOpen, plugin }: { onOpen: (slug?: string) => void; plug
               +
             </span>
             <span className="project-card__body">
-              <strong>Nouveau projet</strong>
-              <small>Jeu de départ neutre, Lenny aide pour la DA</small>
+              <strong>{t('shell.newProject')}</strong>
+              <small>{t('shell.newProjectHint')}</small>
             </span>
           </button>
         </li>
@@ -345,7 +353,7 @@ function Cover({ cover }: { cover: ProjectSummary['cover'] }) {
           <span className="cover__line" style={{ background: cover.text ?? undefined }} />
           <span className="cover__line short" style={{ background: cover.text ?? undefined }} />
           <span className="cover__button" style={{ background: cover.brand ?? undefined, color: cover.onBrand ?? undefined }}>
-            Bouton
+            {t('shell.coverButton')}
           </span>
         </span>
         {cover.accent && <span className="cover__dot" style={{ background: cover.accent }} />}
@@ -404,7 +412,7 @@ function NewProject({
   }, []);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return setError('Donner un nom au projet.');
+    if (!name.trim()) return setError(t('shell.form.nameRequired'));
     const site = siteUrl.trim();
     if (site) {
       let parsed: URL | null = null;
@@ -416,7 +424,7 @@ function NewProject({
       // http accepté : styles lus quand même ; le serveur l'écarte du Site en
       // direct et le dit (`notice`, affiché à l'ouverture du projet).
       if (!parsed || !/^https?:$/.test(parsed.protocol))
-        return setError('Adresse du site attendue : https://… (page publique).');
+        return setError(t('shell.form.siteInvalid'));
     }
     setBusy(true);
     setError('');
@@ -442,73 +450,65 @@ function NewProject({
     }
   };
   return (
-    <form className="new-project" onSubmit={submit} aria-label="Nouveau projet">
-      <h2>{fromRepo ? 'Nouveau projet depuis un dépôt' : 'Nouveau projet'}</h2>
+    <form className="new-project" onSubmit={submit} aria-label={t('shell.newProject')}>
+      <h2>{fromRepo ? t('shell.newFromRepo') : t('shell.newProject')}</h2>
       <label>
-        Nom
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Atelier céramique" autoFocus />
+        {t('shell.form.name')}
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('shell.form.namePlaceholder')} autoFocus />
       </label>
       <label>
-        Doctrine du projet
+        {t('shell.form.doctrine')}
         <textarea
           rows={4}
           value={doctrine}
           onChange={(e) => setDoctrine(e.target.value)}
-          placeholder="À qui il s'adresse, ce qu'il doit faire ressentir, ce qu'il refuse."
+          placeholder={t('shell.form.doctrinePlaceholder')}
         />
       </label>
       <label>
-        Premières idées
-        <textarea rows={3} value={ideas} onChange={(e) => setIdeas(e.target.value)} placeholder="Tons terre, typo à empattements, beaucoup d'air." />
+        {t('shell.form.ideas')}
+        <textarea rows={3} value={ideas} onChange={(e) => setIdeas(e.target.value)} placeholder={t('shell.form.ideasPlaceholder')} />
       </label>
       <label>
-        Fichier Figma cible (facultatif)
+        {t('shell.form.figma')}
         <input value={figmaUrl} onChange={(e) => setFigmaUrl(e.target.value)} placeholder="https://www.figma.com/design/…" />
       </label>
       <label>
-        Adresse du site (facultatif)
-        <input value={siteUrl} onChange={(e) => setSiteUrl(e.target.value)} placeholder="https://exemple.fr" inputMode="url" />
+        {t('shell.form.site')}
+        <input value={siteUrl} onChange={(e) => setSiteUrl(e.target.value)} placeholder={t('shell.form.sitePlaceholder')} inputMode="url" />
       </label>
-      <p className="hint">
-        Avec une adresse, DS-Studio lit les styles de la page sur cet ordinateur et propose un premier jeu de tokens, à valider par le
-        diff. Jamais un site client ou d’Enov.
-      </p>
+      <p className="hint">{t('shell.form.siteHint')}</p>
       {repos.length > 0 && (
         <>
           <label>
-            Dépôt GitHub (facultatif)
+            {t('shell.form.repo')}
             <select value={repo} onChange={(e) => setRepo(e.target.value)}>
-              <option value="">Aucun</option>
+              <option value="">{t('shell.form.noRepo')}</option>
               {repos.map((r) => (
                 <option key={r.fullName} value={r.fullName}>
                   {r.fullName}
-                  {r.private ? ' (privé)' : ''}
+                  {r.private ? t('github.private') : ''}
                 </option>
               ))}
             </select>
           </label>
           {repo && (
             <label>
-              Sous-dossier du dépôt (facultatif, monorepo)
+              {t('shell.form.subdir')}
               <input value={subdir} onChange={(e) => setSubdir(e.target.value)} placeholder="apps/web" />
             </label>
           )}
-          <p className="hint">
-            Avec un dépôt, DS-Studio lit ses tokens sur cet ordinateur (rien n’est exécuté ni écrit dans le dépôt) et les propose en
-            brouillon à la place du gabarit.
-          </p>
+          <p className="hint">{t('shell.form.repoHint')}</p>
         </>
       )}
-      <p className="hint">
-        Projets perso seulement : Lenny et le Mur des DA envoient la doctrine et les images à OpenRouter. Rien d'Enov ni de BRiiK.
-      </p>
+      <p className="hint">{t('shell.form.privacyHint')}</p>
       {error && <p className="add-error" role="alert">{error}</p>}
       <div className="form-actions">
         <button type="button" onClick={onCancel}>
-          Annuler
+          {t('common.cancel')}
         </button>
         <button type="submit" className="primary" disabled={busy}>
-          Créer le projet
+          {t('shell.form.create')}
         </button>
       </div>
     </form>

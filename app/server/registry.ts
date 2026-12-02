@@ -5,6 +5,7 @@ import { isV1Tokens, migrateV1Tokens, resolve, tokenSetSchema, type TokenSet } f
 import { configSchema, figmaFileKey, type Config } from '../shared/project.js';
 import { componentsSchema } from '../shared/components.js';
 import { Store, StudioError } from './store.js';
+import { getLang, t, type AppKey } from '../shared/i18n.js';
 import { ProjectStore } from './project.js';
 import { atomicWrite } from './files.js';
 import { listVersions } from './versions.js';
@@ -90,15 +91,15 @@ export const newProjectSchema = z
 // Site en direct : origine https seule, à la création comme pour un projet
 // existant. Une adresse en http:// n'est jamais retenue (le relais ne sert que
 // du https) ; elle reste utilisable pour lire les styles du site.
-export const SITE_HTTP = 'Adresse en http:// écartée : le Site en direct demande une adresse https://.';
+export const siteHttp = () => t('server.registry.siteHttp');
 export function siteOrigin(raw: string) {
   let url: URL;
   try {
     url = new URL(publicUrl(raw.trim()));
   } catch (e) {
-    throw e instanceof StudioError ? e : new StudioError('Adresse du site attendue : https://… (page publique).');
+    throw e instanceof StudioError ? e : new StudioError(t('server.registry.siteExpected'));
   }
-  if (url.protocol !== 'https:') throw new StudioError(SITE_HTTP);
+  if (url.protocol !== 'https:') throw new StudioError(siteHttp());
   return url.origin + '/';
 }
 // Message de la création quand l'adresse donnée n'ouvre pas le Site en direct.
@@ -148,13 +149,13 @@ export async function openInstance(
   assistant: AssistantOptions = {},
 ): Promise<Instance> {
   const rawSeed = await readJson(path.join(dir, 'design-system.tokens.json'));
-  if (!rawSeed) throw new StudioError('Projet sans design-system.tokens.json.', 500);
+  if (!rawSeed) throw new StudioError(t('server.registry.noSeed'), 500);
   const seed = isV1Tokens(rawSeed) ? migrateV1Tokens(rawSeed) : tokenSetSchema.parse(rawSeed);
   // Fiches de départ du projet, facultatives.
   const rawComponents = await readJson(path.join(dir, 'components.json'));
   if (rawComponents) seed.components = componentsSchema.parse(rawComponents);
   const config = configSchema.parse(
-    (await readJson(path.join(dir, 'project.config.json'))) ?? { name: 'Lisière (exemple)' },
+    (await readJson(path.join(dir, 'project.config.json'))) ?? { name: 'Lisière (exemple)' }, // i18n-ignore : nom du projet d'exemple (contenu)
   );
   const store = new Store(dataDir, seed);
   await store.init();
@@ -214,11 +215,11 @@ export class Registry {
   }
   async get(slug?: string) {
     const target = slug ?? this.fallback;
-    if (!slugSchema.safeParse(target).success) throw new StudioError('Projet invalide.', 400);
+    if (!slugSchema.safeParse(target).success) throw new StudioError(t('server.registry.badProject'), 400);
     const cached = this.open.get(target);
     if (cached) return cached;
     if (!this.projectsDir || !(await this.slugs()).includes(target))
-      throw new StudioError('Projet introuvable.', 404);
+      throw new StudioError(t('server.registry.projectNotFound'), 404);
     const dir = path.join(this.projectsDir, target);
     const opening = openInstance(target, dir, path.join(dir, '.ds-studio'), this.assistant);
     this.open.set(target, opening);
@@ -249,17 +250,17 @@ export class Registry {
   }
   async create(input: z.input<typeof newProjectSchema>) {
     if (!this.projectsDir || !this.template)
-      throw new StudioError('Création de projet indisponible dans cette instance.', 403);
+      throw new StudioError(t('server.registry.createUnavailable'), 403);
     const p = newProjectSchema.parse(input);
     const fileKey = p.figmaUrl ? figmaFileKey(p.figmaUrl) : null;
     if (p.figmaUrl && !fileKey)
-      throw new StudioError('Lien Figma attendu : https://www.figma.com/design/<fichier>/…');
+      throw new StudioError(t('server.registry.figmaExpected'));
     let site: URL | null = null;
     if (p.siteUrl) {
       try {
         site = new URL(publicUrl(p.siteUrl));
       } catch (e) {
-        throw e instanceof StudioError ? e : new StudioError('Adresse du site attendue : https://… (page publique).');
+        throw e instanceof StudioError ? e : new StudioError(t('server.registry.siteExpected'));
       }
     }
     const taken = new Set(await this.slugs());
@@ -278,11 +279,11 @@ export class Registry {
       try {
         config = withRepo(config, p.repo, p.base, p.subdir || null);
       } catch {
-        throw new StudioError('Dépôt attendu : propriétaire/dépôt, branche et sous-dossier sans « .. ».');
+        throw new StudioError(t('server.registry.repoExpected'));
       }
     }
     await atomicWrite(path.join(dir, 'project.config.json'), JSON.stringify(config, null, 2) + '\n');
-    await fs.copyFile(this.template, path.join(dir, 'design-system.tokens.json'));
+    await this.copyTemplate(path.join(dir, 'design-system.tokens.json'));
     const instance = await this.get(slug);
     const brief = await instance.brief.read();
     await instance.brief.save(brief.base, {
@@ -293,6 +294,18 @@ export class Registry {
       figmaUrl: p.figmaUrl,
     });
     return slug;
+  }
+  // Projet vierge : en français, le modèle copié tel quel ; sinon, ses
+  // descriptions de tokens traduites (clés `server.registry.blank.<token>`),
+  // une description sans clé reste telle quelle.
+  private async copyTemplate(target: string) {
+    if (getLang() === 'fr') return fs.copyFile(this.template!, target);
+    const set = JSON.parse(await fs.readFile(this.template!, 'utf8')) as { tokens: Record<string, { $description?: string }> };
+    for (const [name, token] of Object.entries(set.tokens)) {
+      const key = `server.registry.blank.${name}` as AppKey;
+      if (token.$description && t(key) !== key) token.$description = t(key);
+    }
+    await atomicWrite(target, JSON.stringify(set, null, 2) + '\n');
   }
   // Configuration d'un projet ouvert, réécrite sur disque puis en mémoire.
   async updateConfig(slug: string | undefined, update: (config: Config) => Config) {

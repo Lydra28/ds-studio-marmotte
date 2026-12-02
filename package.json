@@ -67,6 +67,8 @@
       "package.json",
       "desktop/main.mjs",
       "desktop/update-config.mjs",
+      "desktop/lang-config.mjs",
+      "i18n/**",
       "desktop/icon.png",
       "desktop/build/**",
       "dist/**",

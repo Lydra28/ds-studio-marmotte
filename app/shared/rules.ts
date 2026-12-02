@@ -7,6 +7,7 @@ import {
   type ValueChange,
   type TokenSet,
 } from './model.js';
+import { t } from './i18n.js';
 
 // Règles de correction : elles signalent et proposent, elles n'appliquent
 // jamais. Ajouter une règle = ajouter une entrée à `rules` et un test.
@@ -20,7 +21,8 @@ export interface Finding {
 }
 interface Rule {
   id: string;
-  label: string;
+  // Lu à l'affichage (getter) : la langue n'est posée qu'après le chargement.
+  readonly label: string;
   check: (set: TokenSet) => Finding[];
 }
 
@@ -69,7 +71,7 @@ function contrastFix(
   if (candidates[0])
     return {
       value: `{${candidates[0].key}}`,
-      label: `utiliser ${candidates[0].key} (${contrast(candidates[0].hex, bgHex).toFixed(1)}:1)`,
+      label: t('rules.fix.usePrimitive', { key: candidates[0].key, ratio: contrast(candidates[0].hex, bgHex).toFixed(1) }),
     };
   // Sinon la même teinte, assombrie ou éclaircie jusqu'au seuil.
   const [hh, s, ll] = toHsl(current);
@@ -80,16 +82,18 @@ function contrastFix(
     if (contrast(hex, bgHex) >= min)
       return {
         value: hex,
-        label: `${hex} (${contrast(hex, bgHex).toFixed(1)}:1), même teinte`,
+        label: t('rules.fix.sameHue', { hex, ratio: contrast(hex, bgHex).toFixed(1) }),
       };
   }
-  return { value: darker ? '#000000' : '#FFFFFF', label: 'noir ou blanc' };
+  return { value: darker ? '#000000' : '#FFFFFF', label: t('rules.fix.blackOrWhite') };
 }
 
 export const rules: Rule[] = [
   {
     id: 'espacement-multiple-4',
-    label: 'Espacements en multiples de 4',
+    get label() {
+      return t('rules.spacing.label');
+    },
     check: (set) =>
       rawEntries(set)
         .filter(
@@ -108,7 +112,7 @@ export const rules: Rule[] = [
             rule: 'espacement-multiple-4',
             key: e.key,
             mode: e.mode,
-            message: `${e.value} px n'est pas un multiple de 4.`,
+            message: t('rules.spacing.message', { value: e.value }),
             fix: { key: e.key, mode: e.mode, value: fixed },
             fixLabel: `${fixed} px`,
           };
@@ -116,7 +120,9 @@ export const rules: Rule[] = [
   },
   {
     id: 'contraste',
-    label: 'Contraste 4,5:1 (texte) et 3:1 (bordures d’interface)',
+    get label() {
+      return t('rules.contrast.label');
+    },
     check: (set) =>
       set.modes.tokens.flatMap((mode) =>
         contrastPairs
@@ -133,7 +139,7 @@ export const rules: Rule[] = [
                 rule: 'contraste',
                 key: fg,
                 mode: set.tokens[fg].$collection === 'tokens' ? mode : undefined,
-                message: `${fg} sur ${bg} : ${ratio.toFixed(2)}:1, il faut ${min}:1.`,
+                message: t('rules.contrast.message', { fg, bg, ratio: ratio.toFixed(2), min }),
                 fix:
                   set.tokens[fg].$collection === 'tokens'
                     ? { key: fg, mode, value: fix.value }
@@ -146,7 +152,9 @@ export const rules: Rule[] = [
   },
   {
     id: 'taille-texte',
-    label: 'Texte courant ≥ 16 px en mobile, aucun texte sous 12 px',
+    get label() {
+      return t('rules.textSize.label');
+    },
     check: (set) =>
       rawEntries(set)
         .filter((e) => e.key.startsWith('font/size/') && !isAlias(e.value))
@@ -160,7 +168,7 @@ export const rules: Rule[] = [
                   rule: 'taille-texte',
                   key: e.key,
                   mode: e.mode,
-                  message: `${size} px en ${e.mode} : minimum ${min} px.`,
+                  message: t('rules.textSize.message', { size, mode: e.mode, min }),
                   fix: { key: e.key, mode: e.mode, value: min },
                   fixLabel: `${min} px`,
                 },
@@ -170,7 +178,9 @@ export const rules: Rule[] = [
   },
   {
     id: 'nommage-composants',
-    label: 'Noms de composants conformes',
+    get label() {
+      return t('rules.naming.label');
+    },
     check: (set) =>
       Object.keys(set.components ?? {}).flatMap((name) =>
         checkComponentName(name).issues.map((message) => ({
@@ -228,6 +238,8 @@ const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerC
 export function checkComponentName(input: string): {
   issues: string[];
   suggestion: string;
+  // Nom générique (« Frame », « Group »…) : lu par figma-components.ts.
+  generic: boolean;
 } {
   const issues: string[] = [];
   // Formats acceptés : « Nom », « Prop=valeur, Prop=valeur » (variante Figma)
@@ -237,7 +249,7 @@ export function checkComponentName(input: string): {
   const propPart =
     parts.length > 1 ? parts.slice(1).join(', ') : input.includes('=') ? input : '';
   if (/ \d+$/.test(name)) {
-    issues.push('Suffixe numérique ajouté par Figma (« 1 ») à retirer.');
+    issues.push(t('rules.name.figmaSuffix'));
     name = name.replace(/ \d+$/, '');
   }
   const spacedSeparator = /\s\/|\/\s/.test(name);
@@ -245,49 +257,50 @@ export function checkComponentName(input: string): {
   const fixedSegments = segments.map((segment) => {
     const words = segment.split(/[\s_-]+/).filter(Boolean);
     if (words.some((w) => stopWords.includes(plain(w))))
-      issues.push('Mots de liaison français (« de », « du »…) à retirer.');
+      issues.push(t('rules.name.stopWords', { a: 'de', b: 'du' }));
     words.splice(0, words.length, ...words.filter((w) => !stopWords.includes(plain(w))));
     return words
       .map((w) => {
         const p = plain(w);
         if (translations[p]) {
           if (translations[p].toLowerCase() !== p)
-            issues.push(`Mot français « ${w} » : en anglais « ${translations[p]} ».`);
+            issues.push(t('rules.name.frenchWord', { word: w, english: translations[p] }));
           return translations[p];
         }
         const ascii = w.normalize('NFD').replace(/[̀-ͯ]/g, '');
-        if (ascii !== w) issues.push('Accents à retirer du nom.');
+        if (ascii !== w) issues.push(t('rules.name.accents'));
         return ascii.charAt(0).toUpperCase() + ascii.slice(1);
       })
       .join('');
   });
-  if (segments.some((s) => generic.includes(plain(s))))
-    issues.push('Nom générique qui ne dit pas ce que fait le composant.');
+  const isGeneric = segments.some((s) => generic.includes(plain(s)));
+  if (isGeneric) issues.push(t('rules.name.generic'));
   const suggestion = fixedSegments.join('/');
   if (spacedSeparator)
-    issues.push(`Séparateur « / » sans espaces : « ${suggestion} ».`);
+    issues.push(t('rules.name.separator', { suggestion }));
   if (segments.length && suggestion !== segments.join('/'))
-    issues.push(`Casse : composant en PascalCase anglais (« ${suggestion} »).`);
+    issues.push(t('rules.name.case', { suggestion }));
   // Propriétés de variantes : `Clé=valeur`.
   const pairs = [...propPart.matchAll(/([\w ]+)=([^,]+)/g)];
   const fixedProps = pairs.map(([, key, value]) => {
     const k = key.trim();
     let fixedKey = standardProps.find((s) => s.toLowerCase() === k.toLowerCase()) ?? k;
     if (/^property \d+$/i.test(k)) {
-      issues.push(`« ${k} » est le nom par défaut de Figma : choisir Variant, State ou Size.`);
+      issues.push(t('rules.name.defaultProp', { key: k }));
       fixedKey = 'Variant';
     } else if (!standardProps.includes(k)) {
-      if (fixedKey !== k) issues.push(`Propriété « ${k} » : écrire « ${fixedKey} ».`);
-      else issues.push(`Propriété « ${k} » hors standard : utiliser Variant, State ou Size.`);
+      if (fixedKey !== k) issues.push(t('rules.name.propCase', { key: k, fixed: fixedKey }));
+      else issues.push(t('rules.name.propNonStandard', { key: k }));
     }
     const v = value.trim();
     const fixedValue = plain(v).replace(/\s+/g, '-');
-    if (fixedValue !== v) issues.push(`Valeur « ${v} » : écrire « ${fixedValue} » (minuscules).`);
+    if (fixedValue !== v) issues.push(t('rules.name.valueCase', { value: v, fixed: fixedValue }));
     return `${fixedKey}=${fixedValue}`;
   });
   return {
     issues: [...new Set(issues)],
     suggestion: [suggestion, fixedProps.join(', ')].filter(Boolean).join(' · '),
+    generic: isGeneric,
   };
 }
 
@@ -302,7 +315,7 @@ export function checkNames(lines: string[]) {
     const base = r.suggestion.split(' · ')[0];
     const first = seen.get(base);
     if (first && first !== r.name)
-      r.issues.push(`Doublon probable de « ${first} ».`);
+      r.issues.push(t('rules.name.duplicate', { first }));
     else seen.set(base, r.name);
   }
   return results;

@@ -1,4 +1,5 @@
 import { gunzipSync } from 'node:zlib';
+import { t } from '../shared/i18n.js';
 
 // Archive d'un dépôt GitHub (plan GitHub, G2) : `tar.gz` lu en mémoire,
 // jamais écrit sur le disque. Entrée non fiable : décompression bornée
@@ -41,7 +42,7 @@ const field = (buf: Buffer, at: number, len: number) => {
 };
 const octal = (buf: Buffer, at: number, len: number) => {
   const text = field(buf, at, len).trim();
-  if (!/^[0-7]*$/.test(text)) throw new Error('Archive illisible : taille d’entrée invalide.');
+  if (!/^[0-7]*$/.test(text)) throw new Error(t('server.tar.badSize'));
   return text ? parseInt(text, 8) : 0;
 };
 
@@ -78,8 +79,8 @@ export function readTarGz(archive: Buffer, limits: TarLimits): TarResult {
     const code = (e as NodeJS.ErrnoException).code;
     throw new Error(
       code === 'ERR_BUFFER_TOO_LARGE' || /maxOutputLength|buffer/i.test(String((e as Error).message))
-        ? `Dépôt trop volumineux (plus de ${Math.round(limits.maxBytes / 1e6)} Mo décompressés) : choisir un sous-dossier.`
-        : 'Archive du dépôt illisible.',
+        ? t('server.tar.tooBig', { mb: Math.round(limits.maxBytes / 1e6) })
+        : t('server.tar.unreadable'),
     );
   }
   const result: TarResult = { files: [], skipped: { filtered: 0, tooLarge: 0, links: 0, unsafe: 0 }, truncated: false, root: null };
@@ -92,7 +93,7 @@ export function readTarGz(archive: Buffer, limits: TarLimits): TarResult {
     const type = String.fromCharCode(header[156] || 48);
     const dataAt = at + BLOCK;
     const next = dataAt + Math.ceil(size / BLOCK) * BLOCK;
-    if (dataAt + size > tar.length) throw new Error('Archive du dépôt tronquée.');
+    if (dataAt + size > tar.length) throw new Error(t('server.tar.truncated'));
     const data = tar.subarray(dataAt, dataAt + size);
     at = next;
     if (type === 'g') continue;

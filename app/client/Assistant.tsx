@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Change } from '../shared/model.js';
-import { askAssistant, getAssistant, resetAssistant, type AssistantMessage, type AssistantState } from './api.js';
+import { ApiError, askAssistant, getAssistant, resetAssistant, type AssistantMessage, type AssistantState } from './api.js';
 import { Mascot } from './Mascot.js';
+import { t, type AppKey } from '../shared/i18n.js';
 
 const describe = (c: Change) =>
   'op' in c
@@ -9,7 +10,7 @@ const describe = (c: Change) =>
       ? `+ ${c.key}`
       : c.op === 'remove'
         ? `− ${c.key}`
-        : `${c.component ? '✎' : '−'} fiche ${c.name}`
+        : t('assistant.componentChange', { mark: c.component ? '✎' : '−', name: c.name })
     : `${c.key}@${c.mode} → ${c.value}`;
 
 // Markdown minimal des réponses (gras, code, listes), rendu en éléments React :
@@ -54,11 +55,8 @@ function Rich({ text }: { text: string }) {
   );
 }
 
-const starters = [
-  'Explique-moi la différence entre primitives et tokens sémantiques',
-  'Qu’est-ce que je devrais corriger en priorité ?',
-  'Comment bien nommer les variantes de mes composants ?',
-];
+// Clés lues au rendu (langue posée après les imports).
+const starters: AppKey[] = ['assistant.starter.semantic', 'assistant.starter.priority', 'assistant.starter.variants'];
 
 // Panneau de l'assistant : questions libres, propositions mises en brouillon
 // sur demande. Rien n'est enregistré sans le diff.
@@ -84,9 +82,9 @@ export default function AssistantPanel({
       .then(setState)
       .catch((e) => {
         setError(e.message);
-        // Seulement le fichier illisible (message de `Assistant.history`) : une
+        // Seulement le fichier illisible (code de `Assistant.history`) : une
         // coupure de réseau ne doit pas offrir d'effacer une conversation saine.
-        setUnreadable(/Conversation illisible/.test(e.message));
+        setUnreadable(e instanceof ApiError && e.code === 'conversation-unreadable');
       });
   }, []);
   // Défilement du seul journal (scrollIntoView faisait aussi sauter la page) :
@@ -121,7 +119,7 @@ export default function AssistantPanel({
     void send(text);
   };
   return (
-    <aside className="assistant" aria-label="Lenny, l’assistant">
+    <aside className="assistant" aria-label={t('assistant.label')}>
       <header className="assistant-head">
         <Mascot color={color} mood={busy ? 'thinking' : 'idle'} />
         <div>
@@ -141,11 +139,11 @@ export default function AssistantPanel({
                 .catch((e) => setError(e.message))
             }
             disabled={busy || (state ? !state.messages.length : !unreadable)}
-            title="Nouvelle conversation"
+            title={t('assistant.newConversation')}
           >
-            Effacer
+            {t('assistant.clear')}
           </button>
-          <button onClick={onClose} aria-label="Fermer Lenny">
+          <button onClick={onClose} aria-label={t('assistant.close')}>
             ×
           </button>
         </div>
@@ -154,21 +152,21 @@ export default function AssistantPanel({
         {state && !state.enabled && (
           <p className="assistant-off">
             {state.reason === 'offline' ? (
-              <>Serveur DS-Studio injoignable : Lenny revient avec le réseau. Tout le reste fonctionne sans lui.</>
+              <>{t('assistant.offline')}</>
             ) : (
               <>
-                Se connecter à votre compte DS-Studio dans <a href="#/reglages">Réglages</a> pour parler à Lenny. Tout le
-                reste fonctionne sans lui.
+                {t('assistant.signin.before')} <a href="#/reglages">{t('settings.title')}</a>
+                {t('assistant.signin.after')}
               </>
             )}
           </p>
         )}
         {state?.enabled && !state.messages.length && (
           <div className="starters">
-            <p>Pose une question sur ton design system, ou demande une correction : elle arrivera en brouillon.</p>
+            <p>{t('assistant.intro')}</p>
             {starters.map((s) => (
-              <button key={s} onClick={() => void send(s)}>
-                {s}
+              <button key={s} onClick={() => void send(t(s))}>
+                {t(s)}
               </button>
             ))}
           </div>
@@ -192,13 +190,13 @@ export default function AssistantPanel({
                     setDrafted((d) => new Set(d).add(m.date));
                   }}
                 >
-                  {drafted.has(m.date) ? 'Dans le brouillon' : 'Mettre en brouillon'}
+                  {drafted.has(m.date) ? t('assistant.inDraft') : t('assistant.toDraft')}
                 </button>
               </div>
             )}
           </div>
         ))}
-        {busy && <div className="bubble bubble--assistant bubble--pending">Lenny réfléchit…</div>}
+        {busy && <div className="bubble bubble--assistant bubble--pending">{t('assistant.thinking')}</div>}
       </div>
       {error && (
         <p className="add-error assistant-error" role="alert">
@@ -207,11 +205,11 @@ export default function AssistantPanel({
       )}
       <form className="assistant-input" onSubmit={submit}>
         <textarea
-          aria-label="Message à Lenny"
+          aria-label={t('assistant.message')}
           rows={3}
           value={text}
           disabled={!state?.enabled}
-          placeholder="Demander…"
+          placeholder={t('assistant.placeholder')}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
@@ -221,7 +219,7 @@ export default function AssistantPanel({
           }}
         />
         <button type="submit" className="primary" disabled={!state?.enabled || busy || !text.trim()}>
-          Envoyer
+          {t('assistant.send')}
         </button>
       </form>
     </aside>

@@ -24,6 +24,7 @@ import { z } from 'zod';
 import { body, COOKIE, sha256, type Account, type Row } from './auth.js';
 import { ApiError, type Deps } from './core.js';
 import { requestIpKey } from './ip-key.js';
+import { dateTime, isLang, pageLang, requestLang, sitePath, tr, type Lang, type ServerKey } from './i18n.js';
 
 export type Provider = 'google' | 'github';
 export interface OAuthClient {
@@ -67,9 +68,8 @@ export const LINKS_PER_IP_PER_HOUR = 30;
 export const LINKS_PER_HOUR = 600;
 /** Codes essayés par compte du site en 10 min (devinette de codes actifs). */
 export const APPROVALS_PER_10_MIN = 10;
-const LINK_GONE = 'Code inconnu, expiré ou déjà utilisé : relancer la connexion depuis l’app.';
-export const LINK_RETYPE =
-  'Ce lien a été créé depuis un autre réseau que ce navigateur : saisir le code affiché dans votre DS-Studio. Sans connexion lancée par vous dans DS-Studio, fermer cette page.';
+const LINK_GONE: ServerKey = 'server.oauth.linkGone';
+export const LINK_RETYPE: ServerKey = 'server.oauth.linkRetype';
 // Code court montré par l'app et le site : sans voyelles ni caractères
 // ambigus, 8 caractères (20^8 ≈ 2,6·10^10), valable 10 min.
 const CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
@@ -77,7 +77,7 @@ const userCodeSchema = z
   .string()
   .trim()
   .toUpperCase()
-  .regex(/^[BCDFGHJKLMNPQRSTVWXZ]{4}-?[BCDFGHJKLMNPQRSTVWXZ]{4}$/, 'Code de connexion invalide.')
+  .regex(/^[BCDFGHJKLMNPQRSTVWXZ]{4}-?[BCDFGHJKLMNPQRSTVWXZ]{4}$/, 'server.oauth.badCode' satisfies ServerKey)
   .transform((v) => (v.includes('-') ? v : `${v.slice(0, 4)}-${v.slice(4)}`));
 
 const b64url = (b: Buffer) => b.toString('base64url');
@@ -126,26 +126,28 @@ export function oauthRoutes(deps: Deps, kit: Kit) {
   // qu'une connexion en cours (`?oauth=etat`, à relancer).
   const stateKey = randomBytes(32);
   const mac = (payload: string) => createHmac('sha256', stateKey).update(payload).digest();
-  const sealState = (v: { p: Provider; s: string; v: string; a: string | null }) => {
+  const sealState = (v: State) => {
     const payload = b64url(Buffer.from(JSON.stringify({ ...v, t: now().getTime() })));
     return `${payload}.${b64url(mac(payload))}`;
   };
   const callbackUrl = (p: Provider) => `${deps.publicUrl}/v1/auth/oauth/${p}/callback`;
   const providerOf = (c: Context): Provider => {
     const p = c.req.param('provider');
-    if (p !== 'google' && p !== 'github') throw new ApiError('Fournisseur inconnu.', 404);
+    if (p !== 'google' && p !== 'github') throw new ApiError('server.oauth.unknownProvider', 404);
     return p;
   };
 
   // Retour vers le site : page Compte (ou page de connexion de l'app), avec
-  // l'erreur éventuelle. Sans site (développement) : page minimale de l'API.
-  const back = (c: Context, opts: { app?: string; failure?: Failure }) => {
+  // l'erreur éventuelle, dans la langue du départ. Sans site (développement) :
+  // page minimale de l'API.
+  const back = (c: Context, opts: { app?: string; failure?: Failure; lang: Lang }) => {
+    const lang = opts.lang;
     if (!deps.siteUrl) {
       return opts.failure
-        ? c.html(page('Connexion refusée', `Erreur : ${opts.failure}.`), 400)
-        : c.html(page('Connecté', 'Session ouverte sur le site.'));
+        ? c.html(page(lang, tr(lang, 'server.oauth.refusedTitle'), tr(lang, 'server.oauth.refused', { code: opts.failure })), 400)
+        : c.html(page(lang, tr(lang, 'server.oauth.connectedTitle'), tr(lang, 'server.oauth.connected')));
     }
-    const url = new URL(opts.app ? '/compte/app/' : '/compte/', deps.siteUrl);
+    const url = new URL(sitePath(lang, opts.app ? '/compte/app/' : '/compte/'), deps.siteUrl);
     if (opts.app) url.searchParams.set('code', opts.app);
     if (opts.failure) url.searchParams.set('oauth', opts.failure);
     return c.redirect(url.toString(), 302);
@@ -155,11 +157,14 @@ export function oauthRoutes(deps: Deps, kit: Kit) {
     const provider = providerOf(c);
     const parsedApp = c.req.query('app') ? userCodeSchema.safeParse(c.req.query('app')) : null;
     const app = parsedApp?.success ? parsedApp.data : undefined;
+    // Langue du site qui lance la connexion (`?lang=en`), gardée dans l'état signé.
+    const askedLang = c.req.query('lang');
+    const lang: Lang = isLang(askedLang) ? askedLang : 'fr';
     const client = config[provider];
-    if (!client) return back(c, { app, failure: 'indisponible' });
+    if (!client) return back(c, { app, failure: 'indisponible', lang });
     const state = b64url(randomBytes(24));
     const verifier = b64url(randomBytes(32));
-    setCookie(c, STATE_COOKIE, sealState({ p: provider, s: state, v: verifier, a: app ?? null }), {
+    setCookie(c, STATE_COOKIE, sealState({ p: provider, s: state, v: verifier, a: app ?? null, l: lang }), {
       httpOnly: true,
       secure,
       sameSite: 'Lax', // envoyé au retour du fournisseur (navigation de premier niveau)
@@ -183,20 +188,22 @@ export function oauthRoutes(deps: Deps, kit: Kit) {
     const saved = readState(getCookie(c, STATE_COOKIE));
     deleteCookie(c, STATE_COOKIE, { path: '/v1/auth/oauth' });
     const app = saved?.a ?? undefined;
-    if (c.req.query('error')) return back(c, { app, failure: 'refus' }); // annulé chez le fournisseur
+    // État illisible : langue de la page (`?lang=`), sinon français.
+    const lang = saved?.l ?? pageLang(c);
+    if (c.req.query('error')) return back(c, { app, failure: 'refus', lang }); // annulé chez le fournisseur
     const code = c.req.query('code');
-    if (!saved || saved.p !== provider || !code || c.req.query('state') !== saved.s) return back(c, { app, failure: 'etat' });
+    if (!saved || saved.p !== provider || !code || c.req.query('state') !== saved.s) return back(c, { app, failure: 'etat', lang });
     const client = config[provider];
-    if (!client) return back(c, { app, failure: 'indisponible' });
+    if (!client) return back(c, { app, failure: 'indisponible', lang });
     let identity: Identity;
     try {
       identity = await fetchIdentity(provider, client, code, saved.v);
     } catch (e) {
       if (!(e instanceof ProviderRefusal)) deps.report?.(e);
       console.warn(`OAuth ${provider} : ${e instanceof Error ? e.message : String(e)}`);
-      return back(c, { app, failure: 'erreur' });
+      return back(c, { app, failure: 'erreur', lang });
     }
-    if (!identity.email) return back(c, { app, failure: 'adresse' });
+    if (!identity.email) return back(c, { app, failure: 'adresse', lang });
     const who = identity as Identity & { email: string };
     try {
       // Deux retours simultanés pour la même adresse ou la même identité
@@ -204,22 +211,22 @@ export function oauthRoutes(deps: Deps, kit: Kit) {
       // bute sur une contrainte d'unicité, rejoue une fois et trouve le compte.
       let accountId: string;
       try {
-        accountId = await resolveAccount(c, provider, who);
+        accountId = await resolveAccount(c, provider, who, lang);
       } catch (e) {
         if (!isUniqueViolation(e)) throw e;
-        accountId = await resolveAccount(c, provider, who);
+        accountId = await resolveAccount(c, provider, who, lang);
       }
       kit.siteCookie(c, await kit.openSession(accountId, 'site'));
-      return back(c, { app });
+      return back(c, { app, lang });
     } catch (e) {
-      if (e instanceof ApiError && e.status === 429) return back(c, { app, failure: 'trop' });
+      if (e instanceof ApiError && e.status === 429) return back(c, { app, failure: 'trop', lang });
       deps.report?.(e);
       console.warn(`OAuth ${provider} : ${e instanceof Error ? e.message : String(e)}`);
-      return back(c, { app, failure: 'erreur' });
+      return back(c, { app, failure: 'erreur', lang });
     }
   });
 
-  function readState(raw: string | undefined): { p: Provider; s: string; v: string; a: string | null } | null {
+  function readState(raw: string | undefined): State | null {
     if (!raw) return null;
     const dot = raw.lastIndexOf('.');
     if (dot < 1) return null;
@@ -234,7 +241,7 @@ export function oauthRoutes(deps: Deps, kit: Kit) {
       // Le `maxAge` du cookie ne lie que le navigateur : l'âge est revérifié ici.
       const age = typeof v.t === 'number' ? now().getTime() - v.t : NaN;
       if (!(age >= 0 && age <= STATE_MINUTES * 60_000)) return null;
-      return { p: v.p, s: v.s, v: v.v, a: typeof v.a === 'string' ? v.a : null };
+      return { p: v.p, s: v.s, v: v.v, a: typeof v.a === 'string' ? v.a : null, l: isLang(v.l) ? v.l : 'fr' };
     } catch {
       return null;
     }
@@ -257,7 +264,7 @@ export function oauthRoutes(deps: Deps, kit: Kit) {
     });
     const tokenBody = (await tokenRes.json().catch(() => ({}))) as { access_token?: string; error?: string };
     if (!tokenRes.ok || !tokenBody.access_token) {
-      const detail = `jeton refusé (${tokenRes.status} ${tokenBody.error ?? ''})`.replace(' )', ')');
+      const detail = `jeton refusé (${tokenRes.status} ${tokenBody.error ?? ''})`.replace(' )', ')'); // i18n-ignore : journal
       // Seul un code faux, expiré ou rejoué est attendu (Google `invalid_grant`
       // en 400, GitHub `bad_verification_code` en 200) : pas de signalement.
       // Un client mal réglé (`invalid_client`, `redirect_uri_mismatch`…) coupe
@@ -288,7 +295,7 @@ export function oauthRoutes(deps: Deps, kit: Kit) {
     return { subject: String(user.id), email: primary ? primary.email.trim().toLowerCase() : null };
   }
 
-  async function resolveAccount(c: Context, provider: Provider, identity: { subject: string; email: string }) {
+  async function resolveAccount(c: Context, provider: Provider, identity: { subject: string; email: string }, lang: Lang) {
     const known = await db.query<{ account_id: string }>(
       `SELECT i.account_id FROM account_identities i JOIN accounts a ON a.id = i.account_id
         WHERE i.provider = $1 AND i.subject = $2 AND a.deleted_at IS NULL`,
@@ -328,8 +335,8 @@ export function oauthRoutes(deps: Deps, kit: Kit) {
       }
       if (!id) {
         const created = await tx.query<{ id: string }>(
-          'INSERT INTO accounts (email, password_hash, email_verified_at, created_at, last_active_at) VALUES ($1, NULL, $2, $2, $2) RETURNING id',
-          [identity.email, now()],
+          'INSERT INTO accounts (email, password_hash, email_verified_at, created_at, last_active_at, lang) VALUES ($1, NULL, $2, $2, $2, $3) RETURNING id',
+          [identity.email, now(), lang],
         );
         id = created.rows[0].id;
         await kit.welcome(id, tx);
@@ -341,7 +348,7 @@ export function oauthRoutes(deps: Deps, kit: Kit) {
       );
       // Identité liée entre-temps par une autre requête : tout est annulé
       // (pas de compte en double) et l'appelant rejoue.
-      if (!linked.rows.length) throw Object.assign(new Error('Identité liée entre-temps.'), { code: '23505' });
+      if (!linked.rows.length) throw Object.assign(new Error('Identité liée entre-temps.'), { code: '23505' }); // i18n-ignore : erreur interne, rejouée
       return id;
     });
     counted?.();
@@ -368,9 +375,9 @@ export function oauthRoutes(deps: Deps, kit: Kit) {
     const ip = requestIpKey(c); // par /64 en IPv6 (ip-key.ts)
     const since = now().getTime() - 3600_000;
     const mine = (linksByIp.get(ip) ?? []).filter((at) => at > since);
-    if (mine.length >= LINKS_PER_IP_PER_HOUR) throw new ApiError('Trop de demandes de connexion depuis cette connexion : réessayer dans une heure.', 429);
+    if (mine.length >= LINKS_PER_IP_PER_HOUR) throw new ApiError('server.oauth.linksIp', 429);
     const recent = await db.query<{ n: number }>('SELECT count(*)::int AS n FROM app_links WHERE created_at > $1', [new Date(since)]);
-    if (recent.rows[0].n >= LINKS_PER_HOUR) throw new ApiError('Trop de demandes de connexion en ce moment : réessayer dans quelques minutes.', 429);
+    if (recent.rows[0].n >= LINKS_PER_HOUR) throw new ApiError('server.oauth.linksAll', 429);
     if (linksByIp.size > 10_000) for (const [key, list] of linksByIp) if (!list.some((at) => at > since)) linksByIp.delete(key);
     linksByIp.set(ip, [...mine, now().getTime()]);
     const deviceCode = b64url(randomBytes(32));
@@ -384,12 +391,12 @@ export function oauthRoutes(deps: Deps, kit: Kit) {
       );
       if (inserted.rows.length) userCode = candidate;
     }
-    if (!userCode) throw new ApiError('Code de connexion indisponible : réessayer.', 503);
+    if (!userCode) throw new ApiError('server.oauth.codeUnavailable', 503);
     const base = deps.siteUrl ?? deps.publicUrl;
     return c.json({
       deviceCode,
       userCode,
-      url: `${base}/compte/app/?code=${userCode}`,
+      url: `${base}${sitePath(requestLang(c), '/compte/app/')}?code=${userCode}`,
       expiresAt: expiresAt.toISOString(),
       interval: LINK_INTERVAL,
     });
@@ -407,7 +414,7 @@ export function oauthRoutes(deps: Deps, kit: Kit) {
     const account = await requireSiteAccount(c);
     const since = now().getTime() - 600_000;
     const tries = (approvalsByAccount.get(account.id) ?? []).filter((at) => at > since);
-    if (tries.length >= APPROVALS_PER_10_MIN) throw new ApiError('Trop d’essais : réessayer dans quelques minutes.', 429);
+    if (tries.length >= APPROVALS_PER_10_MIN) throw new ApiError('server.oauth.tooManyTries', 429);
     if (approvalsByAccount.size > 10_000) for (const [key, list] of approvalsByAccount) if (!list.some((at) => at > since)) approvalsByAccount.delete(key);
     approvalsByAccount.set(account.id, [...tries, now().getTime()]);
     const { code, typed } = await body(c, z.object({ code: userCodeSchema, typed: z.boolean().optional() }));
@@ -425,24 +432,24 @@ export function oauthRoutes(deps: Deps, kit: Kit) {
     );
     if (!done.rows.length) throw new ApiError(LINK_GONE, 410);
     await alertLinked(account.id, at, done.rows[0].country);
-    return c.json({ ok: true, message: 'App connectée : retourner dans DS-Studio.' });
+    return c.json({ ok: true, message: tr(requestLang(c), 'server.oauth.appLinked') });
   });
 
   // Mail à chaque app connectée : la victime d'un lien piégé le voit tout de
   // suite. Un échec d'envoi ne défait pas la liaison (signalé à Sentry).
+  // Dans la langue du compte.
   async function alertLinked(accountId: string, at: Date, country: string | null) {
     try {
-      const { rows } = await db.query<{ email: string }>('SELECT email FROM accounts WHERE id = $1', [accountId]);
+      const { rows } = await db.query<{ email: string; lang: Lang }>('SELECT email, lang FROM accounts WHERE id = $1', [accountId]);
       if (!rows[0]) return;
-      const when = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Paris' }).format(at);
+      const lang = rows[0].lang;
       await deps.mailer.send({
         to: rows[0].email,
-        subject: 'DS-Studio : nouvelle app connectée à votre compte',
-        text:
-          `Bonjour,\n\nUne app DS-Studio vient d’être connectée à votre compte le ${when} (heure de Paris)` +
-          `${country ? `, depuis une connexion située dans le pays « ${country} »` : ''}.\n\n` +
-          'Si c’était vous, rien à faire. Sinon, choisir un nouveau mot de passe avec « mot de passe oublié », ' +
-          'sur le site ou dans l’app : toutes les sessions de votre compte, celle de cette app comprise, seront coupées.',
+        subject: tr(lang, 'mail.appLinked.subject'),
+        text: tr(lang, 'mail.appLinked.body', {
+          when: dateTime(at, lang),
+          country: country ? tr(lang, 'mail.appLinked.country', { country }) : '',
+        }),
       });
     } catch (e) {
       deps.report?.(e);
@@ -459,11 +466,11 @@ export function oauthRoutes(deps: Deps, kit: Kit) {
       [sha256(deviceCode)],
     );
     const link = rows[0];
-    if (!link || new Date(link.expires_at) <= now()) throw new ApiError('Connexion expirée : la relancer depuis l’app.', 410);
+    if (!link || new Date(link.expires_at) <= now()) throw new ApiError('server.oauth.linkExpired', 410);
     if (!link.approved_at || !link.account_id) return c.json({ pending: true }, 202);
     // Usage unique : seul le premier appel qui retire le lien reçoit la session.
     const taken = await db.query('DELETE FROM app_links WHERE device_hash = $1 RETURNING device_hash', [sha256(deviceCode)]);
-    if (!taken.rows.length) throw new ApiError('Connexion expirée : la relancer depuis l’app.', 410);
+    if (!taken.rows.length) throw new ApiError('server.oauth.linkExpired', 410);
     const session = await kit.openSession(link.account_id, 'app');
     const account = await db.query<Row>(`SELECT ${kit.accountColumns} FROM accounts WHERE id = $1`, [link.account_id]);
     return c.json({ token: session.token, expiresAt: session.expiresAt.toISOString(), account: kit.toAccount(account.rows[0]) });
@@ -472,14 +479,14 @@ export function oauthRoutes(deps: Deps, kit: Kit) {
   // Compte de la session du site (cookie) ; les sessions de l'app n'approuvent pas.
   async function requireSiteAccount(c: Context) {
     const token = getCookie(c, COOKIE);
-    if (!token) throw new ApiError('Connexion requise : se connecter sur le site.', 401);
+    if (!token) throw new ApiError('server.oauth.siteLoginRequired', 401);
     const { rows } = await db.query<{ account_id: string; expires_at: Date | string }>(
       `SELECT s.account_id, s.expires_at FROM sessions s JOIN accounts a ON a.id = s.account_id
         WHERE s.token_hash = $1 AND s.client = 'site' AND a.deleted_at IS NULL`,
       [sha256(token)],
     );
     const row = rows[0];
-    if (!row || new Date(row.expires_at) <= now()) throw new ApiError('Session expirée : se reconnecter sur le site.', 401);
+    if (!row || new Date(row.expires_at) <= now()) throw new ApiError('server.oauth.siteSessionExpired', 401);
     return { id: row.account_id };
   }
 
@@ -488,5 +495,8 @@ export function oauthRoutes(deps: Deps, kit: Kit) {
 
 const isUniqueViolation = (e: unknown) => typeof e === 'object' && e !== null && (e as { code?: unknown }).code === '23505';
 
-const page = (title: string, text: string) =>
-  `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>DS-Studio · ${title}</title></head><body><h1>${title}</h1><p>${text}</p></body></html>`;
+/** Contenu du cookie `ds_oauth` : fournisseur, state, vérificateur PKCE, code de l'app, langue, date. */
+type State = { p: Provider; s: string; v: string; a: string | null; l: Lang };
+
+const page = (lang: Lang, title: string, text: string) =>
+  `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><title>DS-Studio · ${title}</title></head><body><h1>${title}</h1><p>${text}</p></body></html>`;

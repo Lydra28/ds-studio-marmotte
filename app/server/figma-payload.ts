@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { tokenSetSchema, isAlias, aliasTarget, resolve, type Token } from '../shared/model.js';
 import { versionHash } from './versions.js';
 import { StudioError } from './store.js';
+import { t } from '../shared/i18n.js';
 
 // Transfert d'une version acceptée vers Figma, calculé sans contacter Figma :
 // collections, modes, variables (alias, scopes), composants à construire.
@@ -53,9 +54,9 @@ export function buildFigmaPayload(raw: unknown) {
   const set = tokenSetSchema.parse(version.set);
   const hash = versionHash(set);
   if (hash !== version.hash)
-    throw new StudioError(`Empreinte invalide : ${hash} ≠ ${version.hash}. Transfert refusé.`, 409);
+    throw new StudioError(t('server.figmaPayload.badHash', { hash, expected: version.hash }), 409);
   if (!version.target?.fileKey)
-    throw new StudioError('Aucune cible Figma pour ce projet : transfert refusé.', 409);
+    throw new StudioError(t('server.figmaPayload.noTarget'), 409);
   const collections = (Object.keys(collectionNames) as (keyof typeof collectionNames)[]).map((c) => ({
     name: collectionNames[c],
     modes: set.modes[c],
