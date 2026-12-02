@@ -22,7 +22,7 @@ import Base from '../layouts/Base.astro';
       </li>
       <li>Votre palier, votre solde de crédits, votre abonnement et l’identifiant client Stripe</li>
       <li>Vos achats (date, montant) et, si vous vous rétractez, le nom donné dans votre déclaration</li>
-      <li>Le coût et la date de chaque appel au modèle, sans son contenu</li>
+      <li>Le coût, la date, le modèle et le nombre de jetons de chaque appel au modèle, sans son contenu</li>
       <li>Vos sessions de connexion et la date de votre dernière activité</li>
     </ul>
     <h2>Ce qui passe sans être gardé</h2>
@@ -37,6 +37,23 @@ import Base from '../layouts/Base.astro';
       confirmation, redemandée à chaque fois. Ces extraits suivent le même trajet, sans être enregistrés par DS-Studio ;
       DS-Studio demande à OpenRouter de ne les router que vers des fournisseurs qui s’engagent à ne pas conserver les
       données (ZDR) ; sans fournisseur de ce type, l’envoi échoue.
+    </p>
+    <h2>Plugin Figma</h2>
+    <p>
+      Le plugin ne parle qu’à l’app DS-Studio ouverte sur le même ordinateur. Les composants du fichier (nom, description,
+      page, propriétés de variante, nom et type des autres propriétés, noms des variables liées) ne sont lus qu’au clic sur « Envoyer les composants » et ne
+      quittent pas l’ordinateur.
+    </p>
+    <p>
+      Seules les questions à l’assistant sortent de l’ordinateur. Chacune part avec les 8 derniers messages, le design
+      system du projet ouvert dans DS-Studio (nom, doctrine et idées du projet, tokens et modes, fiches de composants,
+      écarts aux règles) et, si la case
+      « Envoyer la sélection » est cochée (elle est décochée à chaque ouverture), un résumé de la sélection : nom et type
+      des calques, tailles, espacements, rayon, couleurs, texte, police et style, composant principal des instances,
+      variables liées et nom du fichier. Le tout traverse le serveur DS-Studio vers
+      OpenRouter puis le fournisseur du modèle, sans être enregistré par DS-Studio ; OpenRouter et ce fournisseur le
+      traitent selon leurs propres règles, sans exigence de non-conservation (ZDR) pour ce flux. La conversation reste dans la fenêtre du plugin et disparaît à sa fermeture. Figma
+      garde pour le plugin, sur l’ordinateur, l’adresse locale de l’app, le code d’appairage et le projet choisi.
     </p>
     <h2>Connexion avec Google ou GitHub</h2>
     <p>
