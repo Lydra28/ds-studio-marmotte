@@ -23,6 +23,11 @@ services:
         - package-lock.json
         - scripts/build-server.mjs
         - render.yaml
+        # Textes du serveur (version anglaise) : importés hors de server/.
+        - i18n/*/server.json
+        - i18n/*/mail.json
+        - i18n/routes.json
+        - app/shared/i18n-core.ts
       ignoredPaths:
         - server/**/*.md
         - server/.env.example
